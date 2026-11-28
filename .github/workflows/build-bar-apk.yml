@@ -44,8 +44,8 @@ jobs:
           rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml || true
       - name: Android permissions (แจ้งเตือน)
         run: |
-          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />#' android/app/src/main/AndroidManifest.xml
-          grep -c POST_NOTIFICATIONS android/app/src/main/AndroidManifest.xml
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />\n    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />\n    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />\n    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />\n    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />#' android/app/src/main/AndroidManifest.xml
+          grep -c POST_NOTIFICATIONS android/app/src/main/AndroidManifest.xml\n          grep -c BLUETOOTH_SCAN android/app/src/main/AndroidManifest.xml\n          grep -c BLUETOOTH_CONNECT android/app/src/main/AndroidManifest.xml
       - name: Sync
         run: npx cap sync android
       - name: Build debug APK
