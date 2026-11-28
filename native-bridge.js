@@ -24,18 +24,18 @@
     var gatt = { connected:false, device:dev };
     gatt.connect = async function(){
       await ensureBle();
-      await BLE.connect({ deviceId:id });
       if(BLE.addListener && !gatt._disconnectListener){
         try{ gatt._disconnectListener = await BLE.addListener("onDisconnect", function(ev){
           if(!ev || ev.deviceId === id){ gatt.connected = false; listeners.forEach(function(f){ try{ f({ target:dev }); }catch(e){} }); }
         }); }catch(e){}
       }
+      await BLE.connect({ deviceId:id });
       gatt.connected = true; return gatt;
     };
     gatt.disconnect = async function(){ try{ await BLE.disconnect({ deviceId:id }); }catch(e){} gatt.connected = false; };
     gatt.getPrimaryServices = async function(){
       var r = await BLE.getServices({ deviceId:id });
-      return (r.services || []).map(function(sv){
+      return (Array.isArray(r) ? r : (r.services || [])).map(function(sv){
         return { uuid:sv.uuid, getCharacteristics: async function(){
           return (sv.characteristics || []).map(function(ch){
             var props = ch.properties || {};
@@ -53,7 +53,7 @@
   var bluetooth = {
     requestDevice: async function(opts){
       await ensureBle();
-      var r = await BLE.requestDevice({ optionalServices:(opts && opts.optionalServices) || [] });
+      var r = await BLE.requestDevice({ services:(opts && opts.services) || [], optionalServices:(opts && opts.optionalServices) || [] });
       var d = r.device || r;               /* รองรับทั้งรูปแบบ {deviceId,name} และ {device:{...}} */
       try{ localStorage.setItem("bar_bt_id", d.deviceId); }catch(e){}
       var dev = makeDevice(d.deviceId, d.name);
