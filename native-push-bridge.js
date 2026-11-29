@@ -14,8 +14,11 @@
   }
   async function init(sb) {
     try {
-      if (typeof C.registerPlugin !== "function") throw new Error("Capacitor.registerPlugin ไม่พร้อมใช้งาน");
-      if (!PN) PN = C.registerPlugin("PushNotifications");
+      if (!PN) {
+        if (typeof C.registerPlugin === "function") PN = C.registerPlugin("PushNotifications");
+        else if (C.Plugins && C.Plugins.PushNotifications) PN = C.Plugins.PushNotifications;
+        else throw new Error("ไม่พบตัวเชื่อม PushNotifications: Capacitor registerPlugin และ Plugins registry ไม่พร้อม");
+      }
       if (!PN || typeof PN.register !== "function") throw new Error("ไม่พบ PushNotifications Native Plugin ใน APK");
 
       if (!listenersReady) {
