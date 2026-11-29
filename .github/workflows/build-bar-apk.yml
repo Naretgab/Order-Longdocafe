@@ -62,7 +62,7 @@ jobs:
             raise SystemExit("INTERNET permission anchor missing")
           for item in permissions:
             if item not in s:
-              s = s.replace(marker, marker + "\\n" + item, 1)
+              s = s.replace(marker, marker + "\n" + item, 1)
           p.write_text(s)
           print("Android permissions injected and verified")
           PY
