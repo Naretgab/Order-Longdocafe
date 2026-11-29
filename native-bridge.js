@@ -66,7 +66,12 @@
         return (r.devices || []).map(function(d){ return makeDevice(d.deviceId, d.name); }); }catch(e){ return []; }
     }
   };
-  try{ Object.defineProperty(navigator, "bluetooth", { value:bluetooth, configurable:true }); }catch(e){ navigator.bluetooth = bluetooth; }
+  /* Explicit adapter: WebView navigator.bluetooth can be readonly or absent. */
+  window.nativeBluetooth = bluetooth;
+  try{ Object.defineProperty(navigator, "bluetooth", { value:bluetooth, configurable:true, writable:true }); }catch(e){}
+  try{ if(navigator.bluetooth !== bluetooth) navigator.bluetooth = bluetooth; }catch(e){}
+  window.nativeBridgeReady = true;
+  window.nativeBridgeStatus = "BluetoothLe plugin registered";
 
   /* ---------- 3) Keep awake ---------- */
   try{ P("KeepAwake").keepAwake(); }catch(e){}
