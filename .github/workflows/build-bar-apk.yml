@@ -42,12 +42,39 @@ jobs:
             done
           done
           rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml || true
-      - name: Android permissions (แจ้งเตือน)
+      - name: Android permissions (แจ้งเตือน + Bluetooth)
         run: |
-          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />\n    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />\n    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />\n    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />\n    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />#' android/app/src/main/AndroidManifest.xml
-          grep -c POST_NOTIFICATIONS android/app/src/main/AndroidManifest.xml
-          grep -c BLUETOOTH_SCAN android/app/src/main/AndroidManifest.xml
-          grep -c BLUETOOTH_CONNECT android/app/src/main/AndroidManifest.xml
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          marker = '    <uses-permission android:name="android.permission.INTERNET" />'
+          permissions = [
+            '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />',
+            '    <uses-permission android:name="android.permission.WAKE_LOCK" />',
+            '    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />',
+            '    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />',
+            '    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />',
+            '    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />',
+            '    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />'
+          ]
+          if marker not in s:
+            raise SystemExit("INTERNET permission anchor missing")
+          for item in permissions:
+            if item not in s:
+              s = s.replace(marker, marker + "\\n" + item, 1)
+          p.write_text(s)
+          print("Android permissions injected and verified")
+          PY
+          grep -q POST_NOTIFICATIONS android/app/src/main/AndroidManifest.xml
+          grep -q BLUETOOTH_SCAN android/app/src/main/AndroidManifest.xml
+          grep -q BLUETOOTH_CONNECT android/app/src/main/AndroidManifest.xml
+      - name: Verify Native bridge bundle
+        run: |
+          test -f www/native-bridge.js
+          grep -q 'nativeBluetooth' www/native-bridge.js
+          grep -q 'nativePush' www/native-bridge.js
+          grep -q 'native-bridge.js' www/index.html
       - name: Sync
         run: npx cap sync android
       - name: Build debug APK
