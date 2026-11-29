@@ -56,10 +56,10 @@
       }
       try {
         await PN.createChannel({
-          id: "orders", name: "ออเดอร์ใหม่", description: "แจ้งเตือนออเดอร์ LongDo",
+          id: "orders_v2", name: "ออเดอร์ใหม่ (เสียงใหม่)", description: "แจ้งเตือนออเดอร์ LongDo",
           importance: 5, visibility: 1, sound: "alert", vibration: true, lights: true
         });
-      } catch (e) { /* Existing channel settings are controlled by Android. */ }
+      } catch (e) { /* Channel v2 is intentionally new: Android freezes sound settings after channel creation. */ }
 
       var waiting = new Promise(function (resolve) {
         pending = resolve;
