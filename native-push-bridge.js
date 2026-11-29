@@ -1,0 +1,78 @@
+/* LongDo Bar — isolated Capacitor FCM bridge.
+   Kept separate so a Bluetooth/KeepAwake plugin error cannot disable push. */
+(function () {
+  "use strict";
+  var C = window.Capacitor;
+  if (!C || typeof C.isNativePlatform !== "function" || !C.isNativePlatform()) return;
+  window.IS_NATIVE_APP = true;
+  window.nativePush = { status: "initializing", token: "", init: init };
+  var PN = null, listenersReady = false, pending = null;
+
+  function errorText(e) {
+    if (!e) return "ไม่ทราบสาเหตุ";
+    return e.message || e.error || (typeof e === "string" ? e : JSON.stringify(e));
+  }
+  async function init(sb) {
+    try {
+      if (typeof C.registerPlugin !== "function") throw new Error("Capacitor.registerPlugin ไม่พร้อมใช้งาน");
+      if (!PN) PN = C.registerPlugin("PushNotifications");
+      if (!PN || typeof PN.register !== "function") throw new Error("ไม่พบ PushNotifications Native Plugin ใน APK");
+
+      if (!listenersReady) {
+        listenersReady = true;
+        await PN.addListener("registration", async function (t) {
+          window.nativePush.token = t.value || "";
+          try {
+            var auth = await sb.auth.getUser();
+            var uid = auth && auth.data && auth.data.user && auth.data.user.id;
+            if (!uid) throw new Error("ไม่พบผู้ใช้ที่เข้าสู่ระบบ");
+            var saved = await sb.from("staff_devices").upsert({
+              token: t.value, user_id: uid, platform: "android",
+              device_label: "LongDo Bar Android", updated_at: new Date().toISOString(),
+              last_seen_at: new Date().toISOString(), is_active: true, last_error: null
+            }, { onConflict: "token" });
+            if (saved.error) throw saved.error;
+            window.nativePush.status = "ok";
+            if (pending) { pending("ok"); pending = null; }
+          } catch (e) {
+            window.nativePush.status = "บันทึก Token ไม่สำเร็จ: " + errorText(e);
+            if (pending) { pending(window.nativePush.status); pending = null; }
+          }
+        });
+        await PN.addListener("registrationError", function (e) {
+          window.nativePush.status = "FCM Registration Error: " + errorText(e);
+          if (pending) { pending(window.nativePush.status); pending = null; }
+        });
+      }
+
+      var perm = await PN.checkPermissions();
+      if (!perm || perm.receive !== "granted") perm = await PN.requestPermissions();
+      if (!perm || perm.receive !== "granted") {
+        window.nativePush.status = "ไม่ได้รับอนุญาตให้แจ้งเตือน Android";
+        return window.nativePush.status;
+      }
+      try {
+        await PN.createChannel({
+          id: "orders", name: "ออเดอร์ใหม่", description: "แจ้งเตือนออเดอร์ LongDo",
+          importance: 5, visibility: 1, sound: "alert", vibration: true, lights: true
+        });
+      } catch (e) { /* Existing channel settings are controlled by Android. */ }
+
+      var waiting = new Promise(function (resolve) {
+        pending = resolve;
+        setTimeout(function () {
+          if (pending) {
+            pending("หมดเวลารอ FCM Token — ตรวจ google-services.json และ Firebase package name");
+            pending = null;
+          }
+        }, 20000);
+      });
+      window.nativePush.status = "กำลังลงทะเบียน FCM...";
+      await PN.register();
+      return await waiting;
+    } catch (e) {
+      window.nativePush.status = "Native FCM Error: " + errorText(e);
+      return window.nativePush.status;
+    }
+  }
+})();
