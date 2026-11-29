@@ -1280,12 +1280,24 @@ async function registerWebPush(fromTap){
 $("pushBtn").onclick = async ()=>{
   const btn = $("pushBtn");
   btn.textContent = "⏳ กำลังเริ่ม...";
-  if(window.nativePush){
-    const result = await window.nativePush.init(sb);
-    btn.textContent = result === "ok" ? "✓ เปิดแจ้งเตือนแล้ว" : "🔔 เปิดแจ้งเตือน";
-    if(result !== "ok") alert("ตั้งค่าแจ้งเตือน Android ไม่สำเร็จ: " + result + "\nกรุณาตรวจสิทธิ์แจ้งเตือนและ Google Services ของแอป");
-  }else{
-    await registerWebPush(true);
+  try{
+    const cap = window.Capacitor;
+    const isNative = !!(window.IS_NATIVE_APP || (cap && cap.isNativePlatform && cap.isNativePlatform()));
+    if(isNative){
+      if(!window.nativePush || typeof window.nativePush.init !== "function"){
+        btn.textContent = "🔔 เปิดแจ้งเตือน";
+        alert("พบ Android APK แต่ Native Push Bridge ไม่พร้อมใช้งาน กรุณาเปิด BAR ใหม่อีกครั้ง");
+        return;
+      }
+      const result = await window.nativePush.init(sb);
+      btn.textContent = result === "ok" ? "✓ เปิดแจ้งเตือนแล้ว" : "🔔 เปิดแจ้งเตือน";
+      if(result !== "ok") alert("ตั้งค่าแจ้งเตือน Android ไม่สำเร็จ: " + result);
+    }else{
+      await registerWebPush(true);
+    }
+  }catch(e){
+    btn.textContent = "🔔 เปิดแจ้งเตือน";
+    alert("เปิดแจ้งเตือนไม่สำเร็จ: "+(e && e.message || e));
   }
 };
 
