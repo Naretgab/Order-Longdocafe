@@ -813,8 +813,9 @@ async function btFindChar(){
   throw new Error("ไม่พบช่องส่งข้อมูลของเครื่องพิมพ์ (ถ้าเป็นบลูทูธแบบคลาสสิก เว็บเชื่อมตรงไม่ได้ ให้ใช้แบบ LAN แทน)");
 }
 async function btConnect(){
-  if(!navigator.bluetooth) throw new Error("เบราว์เซอร์นี้ไม่รองรับ Web Bluetooth (ใช้ Chrome บน Android/คอมพิวเตอร์ หรือแอป Bluefy บน iPhone)");
-  btDev = await navigator.bluetooth.requestDevice({ acceptAllDevices:true, optionalServices:BT_SERVICES });
+  const btApi = window.nativeBluetooth || navigator.bluetooth;
+  if(!btApi) throw new Error(window.IS_NATIVE_APP ? "Native Bluetooth Bridge ยังไม่โหลด กรุณาปิดและเปิด APK ใหม่" : "เบราว์เซอร์นี้ไม่รองรับ Bluetooth");
+  btDev = await btApi.requestDevice({ acceptAllDevices:true, optionalServices:BT_SERVICES });
   btDev.addEventListener("gattserverdisconnected", ()=>{ btChar = null; renderStationBar(); });
   try{ localStorage.setItem("bar_bt_name", btDev.name || ""); }catch(e){}
   await btFindChar();
@@ -823,8 +824,9 @@ function btReady(){ return !!(btDev && btDev.gatt && btDev.gatt.connected && btC
 // เชื่อมใหม่เงียบๆ กับเครื่องพิมพ์ที่เคยอนุญาตไว้ (ไม่ต้องกดซ้ำ ถ้าเบราว์เซอร์รองรับ getDevices)
 async function btTryReconnect(){
   try{
-    if(!btDev && navigator.bluetooth && navigator.bluetooth.getDevices){
-      const devs = await navigator.bluetooth.getDevices();
+    const btApi = window.nativeBluetooth || navigator.bluetooth;
+    if(!btDev && btApi && btApi.getDevices){
+      const devs = await btApi.getDevices();
       let saved = ""; try{ saved = localStorage.getItem("bar_bt_name") || ""; }catch(e){}
       btDev = devs.find(d=> d.name === saved) || devs[0] || null;
       if(btDev) btDev.addEventListener("gattserverdisconnected", ()=>{ btChar = null; renderStationBar(); });
