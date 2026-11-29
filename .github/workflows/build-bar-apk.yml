@@ -21,6 +21,7 @@ jobs:
           cp ../bar.html www/index.html
           cp ../bar.html www/bar.html
           cp ../native-bridge.js www/native-bridge.js
+          cp ../native-push-bridge.js www/native-push-bridge.js
           cp ../sw.js www/sw.js
           cp ../bar.webmanifest www/bar.webmanifest
           cp ../icon-192.png www/icon-192.png
@@ -32,6 +33,18 @@ jobs:
         run: |
           test -n "$GSJ" || { echo "::error::ยังไม่ได้ตั้ง secret GOOGLE_SERVICES_JSON_B64"; exit 1; }
           echo "$GSJ" | base64 -d > android/app/google-services.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          cfg = json.loads(Path("capacitor.config.json").read_text())
+          gs = json.loads(Path("android/app/google-services.json").read_text())
+          expected = cfg["appId"]
+          clients = [c.get("client_info", {}).get("android_client_info", {}).get("package_name") for c in gs.get("client", [])]
+          print("Capacitor appId:", expected)
+          print("Firebase Android package entries:", clients)
+          if expected not in clients:
+              raise SystemExit("ERROR: google-services.json has no matching Android package_name")
+          PY
       - name: Notification sound + app icon
         run: |
           mkdir -p android/app/src/main/res/raw
@@ -73,7 +86,8 @@ jobs:
         run: |
           test -f www/native-bridge.js
           grep -q 'nativeBluetooth' www/native-bridge.js
-          grep -q 'nativePush' www/native-bridge.js
+          grep -q 'nativePush' www/native-push-bridge.js
+          grep -q 'native-push-bridge.js' www/index.html
           grep -q 'native-bridge.js' www/index.html
       - name: Sync
         run: npx cap sync android
