@@ -5,14 +5,30 @@
   var C = window.Capacitor;
   if (!C || typeof C.isNativePlatform !== "function" || !C.isNativePlatform()) return;
   window.IS_NATIVE_APP = true;
-  window.nativePush = { status: "initializing", token: "", init: init };
+  window.nativePush = { status: "initializing", token: "", init: init, keepFresh: keepFresh };
+  var lastInit = 0, freshOn = false;
   var PN = null, listenersReady = false, pending = null;
 
   function errorText(e) {
     if (!e) return "ไม่ทราบสาเหตุ";
     return e.message || e.error || (typeof e === "string" ? e : JSON.stringify(e));
   }
+  /* รักษา token ให้สดใหม่: ลงทะเบียนซ้ำเมื่อกลับมาเปิดแอปหลังพักนาน + ยืนยันว่าเครื่องยังใช้งานอยู่ทุก 5 นาที */
+  function keepFresh(sb) {
+    if (freshOn) return; freshOn = true;
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible" && Date.now() - lastInit > 10 * 60000) init(sb);
+    });
+    setInterval(function () {
+      var tk = window.nativePush.token;
+      if (!tk || document.visibilityState !== "visible") return;
+      var now = new Date().toISOString();
+      sb.from("staff_devices").update({ last_seen_at: now, is_active: true, last_error: null }).eq("token", tk)
+        .then(function () {}, function () {});
+    }, 5 * 60000);
+  }
   async function init(sb) {
+    lastInit = Date.now();
     try {
       if (!PN) {
         if (typeof C.registerPlugin === "function") PN = C.registerPlugin("PushNotifications");

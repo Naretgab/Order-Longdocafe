@@ -1310,13 +1310,21 @@ async function keepAwake(){
 document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState === "visible" && $("app").style.display !== "none") keepAwake(); });
 
 /* ---------- auth ---------- */
+async function nativePushStart(){
+  const btn = $("pushBtn");
+  let r = "";
+  try{ r = await window.nativePush.init(sb); }catch(e){ r = String(e && e.message || e); }
+  if(btn) btn.textContent = r === "ok" ? "✓ แจ้งเตือนพร้อม" : "⚠️ แจ้งเตือนมีปัญหา (กดดู)";
+  if(r !== "ok") console.warn("Native push:", r);
+  if(window.nativePush.keepFresh) window.nativePush.keepFresh(sb);
+}
 function showApp(){
   $("login").style.display = "none"; $("app").style.display = "block";
   loadOrders(false).then(startRealtime);
   loadShop();
   sb.channel("shop-bar").on("postgres_changes",{event:"*",schema:"public",table:"shop_settings"}, loadShop).subscribe();
   keepAwake();
-  if(window.nativePush) window.nativePush.init(sb); /* APK Android: ลงทะเบียน FCM Native */
+  if(window.nativePush) nativePushStart(); /* APK Android: ลงทะเบียน FCM Native */
   else registerWebPush(false); /* PWA: ต่อทะเบียน Web Push หากเคยอนุญาตแล้ว */
   startStation();
   autoLine();
