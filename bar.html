@@ -813,9 +813,81 @@ async function btFindChar(){
   }
   throw new Error("ไม่พบช่องส่งข้อมูลของเครื่องพิมพ์ (ถ้าเป็นบลูทูธแบบคลาสสิก เว็บเชื่อมตรงไม่ได้ ให้ใช้แบบ LAN แทน)");
 }
+/* ---------- Bluetooth ใน APK: สร้างตัวเชื่อมจากปลั๊กอิน BluetoothLe ได้เองแม้ native-bridge.js โหลดไม่สำเร็จ ---------- */
+function buildNativeBluetooth(C){
+  var P = function(n){ return C.registerPlugin(n); };
+  var BLE = P("BluetoothLe"), bleInit = null;
+  function ensureBle(){ return bleInit || (bleInit = BLE.initialize({ androidNeverForLocation:true })); }
+  function toBase64(v){
+    var u = v instanceof Uint8Array ? v : new Uint8Array(v.buffer || v, v.byteOffset || 0, v.byteLength);
+    var s = ""; for(var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]);
+    return btoa(s);
+  }
+  function makeDevice(id, name){
+    var listeners = [], dev = { id:id, name:name || "", gatt:null };
+    dev.addEventListener = function(t, fn){ if(t === "gattserverdisconnected") listeners.push(fn); };
+    var gatt = { connected:false, device:dev };
+    gatt.connect = async function(){
+      await ensureBle();
+      if(BLE.addListener && !gatt._disconnectListener){
+        try{ gatt._disconnectListener = await BLE.addListener("onDisconnect", function(ev){
+          if(!ev || ev.deviceId === id){ gatt.connected = false; listeners.forEach(function(f){ try{ f({ target:dev }); }catch(e){} }); }
+        }); }catch(e){}
+      }
+      await BLE.connect({ deviceId:id });
+      gatt.connected = true; return gatt;
+    };
+    gatt.disconnect = async function(){ try{ await BLE.disconnect({ deviceId:id }); }catch(e){} gatt.connected = false; };
+    gatt.getPrimaryServices = async function(){
+      var r = await BLE.getServices({ deviceId:id });
+      return (Array.isArray(r) ? r : (r.services || [])).map(function(sv){
+        return { uuid:sv.uuid, getCharacteristics: async function(){
+          return (sv.characteristics || []).map(function(ch){
+            var props = ch.properties || {};
+            return {
+              uuid:ch.uuid, properties:{ write:!!props.write, writeWithoutResponse:!!props.writeWithoutResponse },
+              writeValue: function(v){ return BLE.write({ deviceId:id, service:sv.uuid, characteristic:ch.uuid, value:toBase64(v) }); },
+              writeValueWithoutResponse: function(v){ return BLE.writeWithoutResponse({ deviceId:id, service:sv.uuid, characteristic:ch.uuid, value:toBase64(v) }); }
+            };
+          });
+        } };
+      });
+    };
+    dev.gatt = gatt; return dev;
+  }
+  var bluetooth = {
+    requestDevice: async function(opts){
+      await ensureBle();
+      var r = await BLE.requestDevice({ services:(opts && opts.services) || [], optionalServices:(opts && opts.optionalServices) || [] });
+      var d = r.device || r;               /* รองรับทั้งรูปแบบ {deviceId,name} และ {device:{...}} */
+      try{ localStorage.setItem("bar_bt_id", d.deviceId); }catch(e){}
+      var dev = makeDevice(d.deviceId, d.name);
+      return dev;
+    },
+    getDevices: async function(){
+      var id = ""; try{ id = localStorage.getItem("bar_bt_id") || ""; }catch(e){}
+      if(!id) return [];
+      try{ await ensureBle(); var r = await BLE.getDevices({ deviceIds:[id] });
+        return (r.devices || []).map(function(d){ return makeDevice(d.deviceId, d.name); }); }catch(e){ return []; }
+    }
+  };
+  return bluetooth;
+}
+async function getBtApi(){
+  if(window.nativeBluetooth) return window.nativeBluetooth;
+  const C = window.Capacitor;
+  const native = !!(window.IS_NATIVE_APP || (C && C.isNativePlatform && C.isNativePlatform()));
+  if(native && C){
+    if(C.isPluginAvailable && !C.isPluginAvailable("BluetoothLe"))
+      throw new Error("APK นี้ไม่มีปลั๊กอิน Bluetooth (BluetoothLe) — ต้อง build APK ใหม่จาก GitHub แล้วติดตั้งทับ");
+    window.nativeBluetooth = buildNativeBluetooth(C);
+    return window.nativeBluetooth;
+  }
+  return navigator.bluetooth || null;
+}
 async function btConnect(){
-  const btApi = window.nativeBluetooth || navigator.bluetooth;
-  if(!btApi) throw new Error(window.IS_NATIVE_APP ? "Native Bluetooth Bridge ยังไม่โหลด กรุณาปิดและเปิด APK ใหม่" : "เบราว์เซอร์นี้ไม่รองรับ Bluetooth");
+  const btApi = await getBtApi();
+  if(!btApi) throw new Error(window.IS_NATIVE_APP ? "เปิด Bluetooth ในแอปไม่สำเร็จ (Capacitor=" + !!window.Capacitor + ") กรุณาปิดและเปิด APK ใหม่" : "เบราว์เซอร์นี้ไม่รองรับ Bluetooth");
   btDev = await btApi.requestDevice({ acceptAllDevices:true, optionalServices:BT_SERVICES });
   btDev.addEventListener("gattserverdisconnected", ()=>{ btChar = null; renderStationBar(); });
   try{ localStorage.setItem("bar_bt_name", btDev.name || ""); }catch(e){}
@@ -825,7 +897,7 @@ function btReady(){ return !!(btDev && btDev.gatt && btDev.gatt.connected && btC
 // เชื่อมใหม่เงียบๆ กับเครื่องพิมพ์ที่เคยอนุญาตไว้ (ไม่ต้องกดซ้ำ ถ้าเบราว์เซอร์รองรับ getDevices)
 async function btTryReconnect(){
   try{
-    const btApi = window.nativeBluetooth || navigator.bluetooth;
+    const btApi = await getBtApi().catch(()=>null);
     if(!btDev && btApi && btApi.getDevices){
       const devs = await btApi.getDevices();
       let saved = ""; try{ saved = localStorage.getItem("bar_bt_name") || ""; }catch(e){}
