@@ -134,6 +134,53 @@ main{padding:12px;max-width:760px;margin:0 auto}
 .sr .tg{border:0;border-radius:999px;padding:7px 12px;font-weight:800;font-size:13px;color:#fff;background:var(--g);min-width:64px}
 .sr.out .tg{background:var(--red)}
 #snd{display:none;background:#fff3cd;padding:10px 16px;font-size:14px;text-align:center}
+/* ===== แท็บเล็ต: ขยายการ์ด/ตัวอักษร/ปุ่มให้ใหญ่ขึ้น ===== */
+@media (min-width:700px){
+header{padding-top:calc(16px + env(safe-area-inset-top));padding-bottom:16px}
+header h1{font-size:24px}
+header button{font-size:18px;padding:10px 16px;border-radius:10px}
+.tabs{top:81px}
+.tab{padding:18px 6px;font-size:20px}
+.tab .n{font-size:16px;min-width:26px;padding:1px 9px;border-radius:14px}
+main{max-width:980px;padding:18px}
+.card{border-radius:18px;margin-bottom:20px}
+.ch{padding:18px 22px}
+.no{font-size:30px}
+.badge{font-size:18px;padding:5px 14px}
+.meta{padding:14px 22px;font-size:20px;line-height:1.7}
+.items{padding:0 22px 10px}
+.it{padding:14px 0;gap:16px}
+.it .q{font-size:26px;min-width:56px}
+.it .nm{font-size:24px;line-height:1.35}
+.it .op{font-size:20px;line-height:1.45}
+.it .nt{font-size:20px}
+.cf{padding:18px 22px;gap:12px;flex-wrap:wrap}
+.cf .tot{font-size:24px}
+.btn{padding:16px 24px;font-size:21px;border-radius:14px}
+.hold-note{font-size:21px;margin:0 22px 14px;padding:16px}
+.hold-note small{font-size:17px}
+.cnt{font-size:21px;margin:0 22px 16px;padding:16px}
+.warn{font-size:18px;margin:0 22px 14px;padding:12px 14px}
+.call{font-size:20px;padding:10px 16px}
+#shopBar{padding:14px 18px;gap:12px}
+#shopBar button{font-size:20px;padding:15px 10px;border-radius:14px}
+.day{top:150px;font-size:22px}
+.day small{font-size:17px}
+.empty{font-size:22px}
+#editBody,#printBody,#teamBody{font-size:20px}
+#editBody label{font-size:17px}
+#editBody input,#editBody select,#printBody select,#soldSearch{font-size:20px;padding:15px}
+#editModal .sh h2,#printModal .sh h2,#teamModal .sh h2,#soldModal .sh h2{font-size:24px}
+#editModal .sh button,#printModal .sh button,#teamModal .sh button,#soldModal .sh button{font-size:19px;padding:12px 18px}
+.pr{padding:16px;font-size:20px}
+.pr .sub{font-size:17px}
+.sc{font-size:22px}
+.sr{padding:14px 0}
+.sr .nm{font-size:21px}
+.sr .tg{font-size:18px;padding:11px 18px;min-width:96px}
+.sr input[type=time]{font-size:18px;padding:9px}
+#popup div{max-width:480px;padding:40px;font-size:20px}
+}
 </style>
 </head>
 <body>
@@ -1035,10 +1082,24 @@ async function renderPrintSettings(){
     items:[{ name:"อเมริกาโน่", qty:2, opts:["เย็น","ไม่เติมไซรัป 0%"], note:"" }, { name:"ครัวซองต์", qty:1, opts:[], note:"อุ่นให้ด้วย" }]
   }, true);
   if(cfg.mode !== "off"){
+    const cancelBtn = document.createElement("div");
+    cancelBtn.className = "row"; cancelBtn.id = "pCancelRow"; cancelBtn.style.display = "none";
+    cancelBtn.innerHTML = '<button class="btn sec" id="pCancelQ" style="font-size:inherit">🗑 ยกเลิกบิลค้างพิมพ์ทั้งหมด</button>';
+    $("pQueueInfo").after(cancelBtn);
+    $("pCancelQ").onclick = async ()=>{
+      if(!confirm("ยกเลิกงานพิมพ์ที่ค้างอยู่ทั้งหมด (รอพิมพ์/กำลังพิมพ์/พิมพ์ไม่สำเร็จ)?\nบิลจะไม่ถูกพิมพ์ แต่ออเดอร์ยังอยู่ในระบบตามเดิม")) return;
+      const { data, error } = await sb.from("print_jobs").update({ status:"cancelled", error:null }).in("status", ["pending","printing","error"]).select("id");
+      if(error){ alert("ยกเลิกไม่สำเร็จ: " + error.message); return; }
+      toast("ยกเลิกคิวพิมพ์แล้ว " + (data ? data.length : 0) + " งาน ✓");
+      renderPrintSettings(); renderStationBar();
+    };
+  }
+  if(cfg.mode !== "off"){
     const q = st => sb.from("print_jobs").select("id", { count:"exact", head:true }).eq("status", st);
-    const [a, b] = await Promise.all([q("pending"), q("error")]);
+    const [a, b, c] = await Promise.all([q("pending"), q("error"), q("printing")]);
     const el = $("pQueueInfo"); if(!el) return;
     if(a.error || b.error){ el.innerHTML = "โหลดคิวพิมพ์ไม่สำเร็จ: " + esc((a.error||b.error).message) + "<br>ให้รัน migration_print_station.sql ก่อน"; return; }
+    const cr = $("pCancelRow"); if(cr) cr.style.display = ((a.count||0)+(b.count||0)+((c&&c.count)||0)) > 0 ? "flex" : "none";
     el.innerHTML = `คิวรอพิมพ์: <b>${a.count||0}</b> · พิมพ์ไม่สำเร็จ: <b style="color:${b.count?"var(--red)":"inherit"}">${b.count||0}</b>${(a.count||0) > 0 && cfg.mode === "queue" ? "<br>ถ้าคิวค้างอยู่ แปลว่าเครื่องประจำร้านยังไม่ได้เปิดแอป/ยังไม่ได้เชื่อมต่อเครื่องพิมพ์" : ""}`;
   }
 }
