@@ -1751,7 +1751,22 @@ async function submitOrderToBar(){
   writePendingOrders(readPendingOrders().concat([order]));
   if(flushing) await flushing;      // รอรอบที่กำลังทำอยู่ให้จบก่อน แล้วค่อยส่งรอบของเรา
   await flushPendingOrders();
+  lastSubmittedOrderId = order.id;
   return orderResults[order.id] === "ok";
+}
+let lastSubmittedOrderId = "";
+// ให้ LINE ของลูกค้า "พิมพ์" ข้อความเข้าแชทร้านเอง เพื่อให้ร้านเห็นชื่อ/ห้องแชทลูกค้าใน LINE OA
+// (ต้องเปิดผ่านแอป LINE + เปิด scope chat_message.write ใน LIFF) ถ้าส่งไม่ได้จะข้ามเงียบๆ
+async function postOrderToOaChat(orderId){
+  try{
+    if(!(window.liff && window.liff.isInClient && window.liff.isInClient())) return;
+    let no = "";
+    try{
+      const r = await supabaseClient.rpc("get_order_no", { p_id: orderId });
+      if(!r.error && r.data != null) no = String(r.data);
+    }catch(e){}
+    await window.liff.sendMessages([{ type:"text", text: no ? `ฉันทำการสั่ง Order#${no}` : "ฉันทำการสั่งออเดอร์" }]);
+  }catch(e){ console.warn("sendMessages ไม่สำเร็จ:", (e && e.message) || e); }
 }
 window.addEventListener("online", flushPendingOrders);
 setTimeout(flushPendingOrders, 3000);
@@ -1789,6 +1804,7 @@ document.getElementById("sendLineBtn").onclick = async ()=>{
   }
   if(supabaseClient && lineUserId && delivered){
     // รู้ LINE ของลูกค้าแล้ว: ร้านจะส่งสรุปออเดอร์กลับไปทาง LINE เอง ลูกค้าไม่ต้องพิมพ์ส่งมา
+    await postOrderToOaChat(lastSubmittedOrderId);
     cart = [];
     updateCartBar(); renderCartDrawer();
     showOrderSentModal();

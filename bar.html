@@ -419,15 +419,21 @@ function render(){
           ${it.note ? `<div class="nt">📝 ${esc(it.note)}</div>` : ""}
         </div></div>`).join("")}</div>`}
       <div class="cf"><div class="tot">รวม ${esc(fmt(o.total))}</div>
+        ${(st0==="new" && o.summary_sent_at) ? `<span style="color:#7c3aed;font-size:13px">✓ ส่งสรุปให้ลูกค้าแล้ว ${esc(new Date(o.summary_sent_at).toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"}))} น.</span>` : ""}
         ${o.status==="done" && o.notified_at ? `<span style="color:var(--g);font-size:13px">✓ แจ้งลูกค้าแล้ว</span>` : ""}
         ${(st0==="summarized"||st0==="preparing"||o.status==="done") ? `<button class="btn sec" style="color:#374151;border-color:#9ca3af" data-act="reprint">🖨 พิมพ์</button>` : ""}
         ${o.status!=="cancelled" ? `<button class="btn sec" style="color:#374151;border-color:#9ca3af" data-act="png">🖼 บิล PNG</button>` : ""}
         ${(st0==="new"||st0==="summarized"||st0==="preparing") ? `<button class="btn sec" data-act="cancel">ยกเลิก</button>` : ""}
+        ${(st0==="new" && o.line_user_id) ? `<button class="btn sec" style="color:#7c3aed;border-color:#7c3aed" data-act="sendsum">${o.summary_sent_at ? "📤 ส่งสรุปอีกครั้ง" : "📤 ส่งสรุปให้ลูกค้า"}</button>` : ""}
         ${st0==="new" ? `<button class="btn sec" style="color:#1d4ed8;border-color:#1d4ed8" data-act="edit">✏️ แก้ไข</button><button class="btn" data-act="summarize">สรุปแล้ว → ออเดอร์ใหม่ + พิมพ์</button>` : ""}
         ${st0==="summarized" ? `<button class="btn" data-act="start">รับออเดอร์ → เริ่มทำ</button>` : ""}
       </div>
-      ${normStatus(o.status)==="preparing" ? `<div class="cf" style="border-top:0;padding-top:0">
+      ${normStatus(o.status)==="preparing" ? `${o.line_user_id ? `<div class="cf" style="border-top:0;padding-top:0">
+        <button class="btn" style="flex:1;background:#7c3aed" data-act="sendbill">${o.bill_sent_at ? "🧾 ส่งบิลอีกครั้ง" : "🧾 ส่งบิลให้ลูกค้า"}</button>
+        ${o.bill_sent_at ? `<span style="color:#7c3aed;font-size:13px">✓ ส่งบิลแล้ว ${esc(new Date(o.bill_sent_at).toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"}))} น.</span>` : ""}
+      </div>` : ""}<div class="cf" style="border-top:0;padding-top:0;flex-wrap:wrap">
         <button class="btn" style="flex:1" data-act="done-notify">เสร็จ (แจ้งลูกค้า)</button>
+        ${o.line_user_id ? `<button class="btn" style="flex:1;background:#7c3aed" data-act="done-bill">เสร็จ (แจ้ง + ส่งบิล)</button>` : ""}
         <button class="btn" style="flex:1;background:#6b7280" data-act="done-silent">เสร็จ (ไม่แจ้ง)</button>
       </div>` : ""}</div>`;
   };
@@ -451,6 +457,8 @@ function render(){
     if(ed) ed.onclick = ()=> openEdit(id);
     const sm = c.querySelector('[data-act="summarize"]');
     if(sm) sm.onclick = ()=> summarizeOrder(id);
+    const ss = c.querySelector('[data-act="sendsum"]');
+    if(ss) ss.onclick = ()=> sendSummaryToCustomer(id, ss);
     const st = c.querySelector('[data-act="start"]');
     if(st) st.onclick = ()=> setStatus(id, "preparing");
     const rp = c.querySelector('[data-act="reprint"]');
@@ -460,6 +468,10 @@ function render(){
     const dn = c.querySelector('[data-act="done-notify"]');
     const ds = c.querySelector('[data-act="done-silent"]');
     if(dn) dn.onclick = ()=> finishOrder(id, true);
+    const db = c.querySelector('[data-act="done-bill"]');
+    if(db) db.onclick = ()=> finishOrder(id, true, true);
+    const sbl = c.querySelector('[data-act="sendbill"]');
+    if(sbl) sbl.onclick = ()=> sendBillToCustomer(id, sbl);
     if(ds) ds.onclick = ()=> finishOrder(id, false);
   });
 }
@@ -472,7 +484,40 @@ function toast(msg){
   t.textContent = msg; t.style.display = "block";
   clearTimeout(toast._t); toast._t = setTimeout(()=> t.style.display = "none", 4000);
 }
-async function finishOrder(id, notify){
+// อัปโหลดรูปบิล (PNG) ขึ้น Supabase Storage (bucket "bills" แบบ public) แล้วคืน URL ให้ LINE ดึงไปแสดง
+async function uploadBillImage(o){
+  const blob = await billPngBlob(o);
+  const path = o.id + "-" + Date.now() + ".png";
+  const { error } = await sb.storage.from("bills").upload(path, blob, { contentType:"image/png", upsert:false });
+  if(error) throw error;
+  return sb.storage.from("bills").getPublicUrl(path).data.publicUrl;
+}
+async function fnError(error, data){
+  let detail = (data && data.error) || "";
+  if(error && !detail){
+    detail = error.message || "unknown";
+    try{ if(error.context && error.context.json){ const j = await error.context.json(); detail = (j && (j.error || j.message)) || detail; } }catch(e){}
+  }
+  return detail;
+}
+// ปุ่มส่งบิลให้ลูกค้าโดยตรง (ไม่เปลี่ยนสถานะออเดอร์)
+async function sendBillToCustomer(id, btn){
+  const o = orders.get(id); if(!o) return;
+  if(o.bill_sent_at && !confirm("เคยส่งบิลให้ลูกค้าแล้ว ต้องการส่งอีกครั้งใช่ไหม?")) return;
+  if(btn){ btn.disabled = true; btn.textContent = "กำลังส่งบิล..."; }
+  try{
+    const bill_url = await uploadBillImage(o);
+    const { data, error } = await sb.functions.invoke("swift-endpoint", { body: { order_id: id, kind: "bill", bill_url } });
+    const detail = await fnError(error, data);
+    if(detail) throw new Error(detail);
+    o.bill_sent_at = new Date().toISOString(); render();
+    toast("ส่งบิลให้ลูกค้าแล้ว ✓");
+  }catch(e){
+    alert("ส่งบิลไม่สำเร็จ\n" + (e && e.message || e) + (/bucket|not found|storage/i.test(String(e && e.message)) ? "\n(ให้รัน migration_bill_send.sql ก่อน)" : ""));
+    render();
+  }
+}
+async function finishOrder(id, notify, withBill){
   const o = orders.get(id); if(!o) return;
   if(notify && !o.line_user_id){
     if(!confirm("ออเดอร์นี้ไม่มีข้อมูล LINE ของลูกค้า จึงแจ้งอัตโนมัติไม่ได้\nต้องการกดเสร็จ (ไม่แจ้ง) แทนหรือไม่?")) return;
@@ -480,7 +525,12 @@ async function finishOrder(id, notify){
   }
   await setStatus(id, "done");
   if(!notify || orders.get(id).status !== "done") return;
-  const { data, error } = await sb.functions.invoke("swift-endpoint", { body: { order_id: id } });
+  let bill_url = "";
+  if(withBill){
+    try{ bill_url = await uploadBillImage(o); }
+    catch(e){ alert("สร้าง/อัปโหลดบิลไม่สำเร็จ จะส่งเฉพาะข้อความแจ้งเสร็จ\n" + (e && e.message || e)); }
+  }
+  const { data, error } = await sb.functions.invoke("swift-endpoint", { body: { order_id: id, bill_url: bill_url || undefined } });
   let detail = (data && data.error) || "";
   if(error && !detail){
     detail = error.message || "unknown";
@@ -495,9 +545,24 @@ async function finishOrder(id, notify){
     toast("เสร็จแล้ว แต่ส่งข้อความหาลูกค้าไม่สำเร็จ: " + detail);
     alert("แจ้งลูกค้าไม่สำเร็จ\n" + detail);
   }else{
-    o.notified_at = new Date().toISOString(); render();
+    o.notified_at = new Date().toISOString(); if(bill_url) o.bill_sent_at = o.notified_at; render();
     toast("ส่งข้อความแจ้งลูกค้าแล้ว ✓");
   }
+}
+// ส่งสรุปรายการ+ยอดรวมให้ลูกค้าตรวจสอบก่อนเริ่มทำ (แยกจากปุ่ม "สรุปแล้ว → ออเดอร์ใหม่")
+async function sendSummaryToCustomer(id, btn){
+  const o = orders.get(id); if(!o) return;
+  if(o.summary_sent_at && !confirm("เคยส่งสรุปให้ลูกค้าแล้ว ต้องการส่งอีกครั้งใช่ไหม?")) return;
+  if(btn){ btn.disabled = true; btn.textContent = "กำลังส่ง..."; }
+  const { data, error } = await sb.functions.invoke("swift-endpoint", { body: { order_id: id, kind: "summary" } });
+  let detail = (data && data.error) || "";
+  if(error && !detail){
+    detail = error.message || "unknown";
+    try{ if(error.context && error.context.json){ const j = await error.context.json(); detail = (j && (j.error || j.message)) || detail; } }catch(e){}
+  }
+  if(detail){ alert("ส่งสรุปให้ลูกค้าไม่สำเร็จ\n" + detail); render(); return; }
+  o.summary_sent_at = new Date().toISOString(); render();
+  toast("ส่งสรุปออเดอร์ให้ลูกค้าตรวจสอบแล้ว ✓");
 }
 async function setStatus(id, status){
   const o = orders.get(id); if(!o) return;
