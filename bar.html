@@ -258,6 +258,10 @@ let channel = null;
 let pollTimer = null;
 const fresh = new Set();
 
+// ที่อยู่ที่ลูกค้าปักหมุดจะมีบรรทัด "📍 https://maps.google.com/?q=lat,lng" ต่อท้าย: แยกลิงก์ออกจากข้อความที่อยู่
+const MAP_RE = /📍?\s*https:\/\/maps\.google\.com\/\?q=-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?/;
+function mapUrlOf(a){ const m = String(a || "").match(/https:\/\/maps\.google\.com\/\?q=-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?/); return m ? m[0] : ""; }
+function addrPlain(a){ return String(a || "").replace(MAP_RE, "").replace(/\s+$/,"").trim(); }
 function esc(v){
   return String(v == null ? "" : v).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
@@ -407,7 +411,7 @@ function render(){
       <div class="meta">
         <div><b>${esc(o.customer_name)}</b> · ${esc(timeAgo(o.created_at))}</div>
         <div>เวลา: <b>${esc(o.time_text)}</b></div>
-        ${o.address ? `<div>ที่อยู่: ${esc(o.address)}</div>` : ""}
+        ${o.address ? `<div>ที่อยู่: ${esc(addrPlain(o.address))}</div>${mapUrlOf(o.address) ? `<a class="call" href="${esc(mapUrlOf(o.address))}" target="_blank" rel="noopener">📍 เปิดแผนที่นำทาง</a>` : ""}` : ""}
         ${o.note ? `<div>หมายเหตุ/เบอร์: <b>${esc(o.note)}</b></div>` : ""}
         ${phoneOf(o.note) ? `<a class="call" href="tel:${esc(phoneOf(o.note).replace(/\D/g,""))}">📞 โทร ${esc(phoneOf(o.note))}</a>` : ""}
         ${o.status==="cancelled" ? `<div style="color:var(--red);font-weight:700">ยกเลิกแล้ว</div>` : ""}
@@ -780,7 +784,8 @@ function ticketCanvas(o, width, scale){
   text(d.toLocaleDateString("th-TH",{day:"numeric",month:"short",year:"numeric"}) + " " + d.toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"}) + " น.", false, 22, "center");
   dash();
   text((o.order_type || "") + " · " + (o.time_text || ""), false, 26);
-  if(o.address) text("ที่อยู่: " + o.address, false, 24);
+  if(addrPlain(o.address)) text("ที่อยู่: " + addrPlain(o.address), false, 24);
+  if(mapUrlOf(o.address)) text("(มีหมุดแผนที่ในระบบ)", false, 22);
   if(o.note) text("หมายเหตุ/เบอร์: " + o.note, false, 26);
   dash();
   items.forEach(it=>{
