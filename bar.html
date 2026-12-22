@@ -429,6 +429,8 @@ function render(){
         ${o.status==="done" && o.notified_at ? `<span class="sentnote" style="color:var(--g)">✓ แจ้งลูกค้าแล้ว</span>` : ""}
         ${(st0==="summarized"||st0==="preparing"||o.status==="done") ? `<button class="btn sec" style="color:#374151;border-color:#9ca3af" data-act="reprint">🖨 พิมพ์</button>` : ""}
         ${o.status!=="cancelled" ? `<button class="btn sec" style="color:#374151;border-color:#9ca3af" data-act="png">🖼 บิล PNG</button>` : ""}
+        ${(o.status==="done" && o.line_user_id) ? `<button class="btn sec" style="color:#7c3aed;border-color:#7c3aed" data-act="sendbill">${o.bill_sent_at ? "🧾 ส่งบิลอีกครั้ง" : "🧾 ส่งบิลให้ลูกค้า"}</button>` : ""}
+        ${(o.status==="done" && o.bill_sent_at) ? `<span class="sentnote" style="color:#7c3aed">✓ ส่งบิลแล้ว ${esc(new Date(o.bill_sent_at).toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"}))} น.</span>` : ""}
         ${(st0==="new"||st0==="summarized"||st0==="preparing") ? `<button class="btn sec" data-act="cancel">ยกเลิก</button>` : ""}
         ${(st0==="new" && o.line_user_id) ? `<button class="btn sec" style="color:#7c3aed;border-color:#7c3aed" data-act="sendsum">${o.summary_sent_at ? "📤 ส่งสรุปอีกครั้ง" : "📤 ส่งสรุปให้ลูกค้า"}</button>` : ""}
         ${st0==="new" ? `<button class="btn sec" style="color:#1d4ed8;border-color:#1d4ed8" data-act="edit">✏️ แก้ไข</button><button class="btn" data-act="summarize">สรุปแล้ว → ออเดอร์ใหม่ + พิมพ์</button>` : ""}
