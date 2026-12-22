@@ -49,8 +49,10 @@ main{padding:12px;max-width:760px;margin:0 auto}
 .it .nm{font-weight:700}
 .it .op{font-size:13px;color:var(--mut)}
 .it .nt{font-size:13px;color:var(--red)}
-.cf{display:flex;gap:8px;padding:12px 14px;border-top:1px solid var(--bd);align-items:center}
-.cf .tot{flex:1;font-weight:700}
+.cf{display:flex;flex-wrap:wrap;gap:8px;padding:12px 14px;border-top:1px solid var(--bd);align-items:center}
+.cf .tot{flex:1 1 100%;font-weight:700}
+.cf .sentnote{flex:1 1 100%;font-size:13px}
+.cf .btn{white-space:nowrap;flex:1 1 auto}
 .btn{border:0;border-radius:10px;padding:11px 16px;font-size:15px;font-weight:700;color:#fff;background:var(--g)}
 .btn.sec{background:#fff;color:var(--red);border:1px solid var(--red)}
 .btn.big{background:var(--g)}
@@ -419,8 +421,8 @@ function render(){
           ${it.note ? `<div class="nt">📝 ${esc(it.note)}</div>` : ""}
         </div></div>`).join("")}</div>`}
       <div class="cf"><div class="tot">รวม ${esc(fmt(o.total))}</div>
-        ${(st0==="new" && o.summary_sent_at) ? `<span style="color:#7c3aed;font-size:13px">✓ ส่งสรุปให้ลูกค้าแล้ว ${esc(new Date(o.summary_sent_at).toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"}))} น.</span>` : ""}
-        ${o.status==="done" && o.notified_at ? `<span style="color:var(--g);font-size:13px">✓ แจ้งลูกค้าแล้ว</span>` : ""}
+        ${(st0==="new" && o.summary_sent_at) ? `<span class="sentnote" style="color:#7c3aed">✓ ส่งสรุปให้ลูกค้าแล้ว ${esc(new Date(o.summary_sent_at).toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"}))} น.</span>` : ""}
+        ${o.status==="done" && o.notified_at ? `<span class="sentnote" style="color:var(--g)">✓ แจ้งลูกค้าแล้ว</span>` : ""}
         ${(st0==="summarized"||st0==="preparing"||o.status==="done") ? `<button class="btn sec" style="color:#374151;border-color:#9ca3af" data-act="reprint">🖨 พิมพ์</button>` : ""}
         ${o.status!=="cancelled" ? `<button class="btn sec" style="color:#374151;border-color:#9ca3af" data-act="png">🖼 บิล PNG</button>` : ""}
         ${(st0==="new"||st0==="summarized"||st0==="preparing") ? `<button class="btn sec" data-act="cancel">ยกเลิก</button>` : ""}
@@ -430,7 +432,7 @@ function render(){
       </div>
       ${normStatus(o.status)==="preparing" ? `${o.line_user_id ? `<div class="cf" style="border-top:0;padding-top:0">
         <button class="btn" style="flex:1;background:#7c3aed" data-act="sendbill">${o.bill_sent_at ? "🧾 ส่งบิลอีกครั้ง" : "🧾 ส่งบิลให้ลูกค้า"}</button>
-        ${o.bill_sent_at ? `<span style="color:#7c3aed;font-size:13px">✓ ส่งบิลแล้ว ${esc(new Date(o.bill_sent_at).toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"}))} น.</span>` : ""}
+        ${o.bill_sent_at ? `<span class="sentnote" style="color:#7c3aed">✓ ส่งบิลแล้ว ${esc(new Date(o.bill_sent_at).toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"}))} น.</span>` : ""}
       </div>` : ""}<div class="cf" style="border-top:0;padding-top:0;flex-wrap:wrap">
         <button class="btn" style="flex:1" data-act="done-notify">เสร็จ (แจ้งลูกค้า)</button>
         ${o.line_user_id ? `<button class="btn" style="flex:1;background:#7c3aed" data-act="done-bill">เสร็จ (แจ้ง + ส่งบิล)</button>` : ""}
