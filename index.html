@@ -689,10 +689,10 @@
           <button type="button" id="pinMapBtn" class="pin-btn">🗺 เลือกบนแผนที่</button>
         </div>
         <div id="pinStatus" style="font-size:13px;color:#6b7280;margin-top:6px"></div>
+        <div id="pinWarn" style="display:none;margin-top:6px;padding:8px 10px;border-radius:10px;background:#fff7e6;border:1px solid #f59e0b;color:#92400e;font-size:13px;font-weight:700">⚠️ ระวังหมุดไม่ตรง โปรดตรวจสอบเพื่อความถูกต้อง</div>
         <div id="pinMapWrap" style="display:none;position:relative;margin-top:8px">
           <div id="pinMap" style="height:260px;border-radius:12px;overflow:hidden;border:1px solid #e5e7eb"></div>
-          <div id="pinCenter" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-100%);font-size:32px;line-height:1;pointer-events:none;z-index:500;text-shadow:0 2px 4px rgba(0,0,0,.35)">📍</div>
-          <div style="font-size:12px;color:#6b7280;margin-top:4px">เลื่อนแผนที่ให้หมุดอยู่ตรงจุดที่ต้องการให้ไปส่ง</div>
+          <div style="font-size:12px;color:#6b7280;margin-top:4px">กดค้างที่หมุดแล้วลากไปวางตรงจุดที่ต้องการให้ไปส่ง (หรือแตะบนแผนที่เพื่อย้ายหมุด)</div>
           <button type="button" id="pinClear" class="pin-btn" style="margin-top:6px">ล้างหมุด</button>
         </div>
       </div>
@@ -1712,75 +1712,85 @@ if(supabaseClient){
     .subscribe();
   setInterval(loadShopState, 60000);
 }
-/* ===================== ปักหมุดตำแหน่งจัดส่ง (OpenStreetMap + Leaflet) ===================== */
+/* ===================== ปักหมุดตำแหน่งจัดส่ง (Longdo Map) ===================== */
+// API key ของ Longdo Map ผูกกับโดเมน naretgab.github.io (ฝังในหน้าเว็บได้ ไม่ใช่ความลับ)
+const LONGDO_KEY = "8962b66835870f038fe78336610a0fb8";
 let pin = null;            // {lat, lng}
-let pinMap = null, leafletLoading = null, autoAddr = "", geoTimer = null;
+let pinMap = null, pinMarker = null, longdoLoading = null, geoTimer = null;
+let autoAddr = "";
 function pinLink(){ return pin ? `https://maps.google.com/?q=${pin.lat.toFixed(6)},${pin.lng.toFixed(6)}` : ""; }
 function addressWithPin(addr){
   const isDelivery = document.getElementById("orderType").value === "เดลิเวอรี่";
   return (isDelivery && pin) ? ((addr ? addr + "\n" : "") + "📍 " + pinLink()) : addr;
 }
 function setPinStatus(msg){ const el = document.getElementById("pinStatus"); if(el) el.textContent = msg; }
-function loadLeaflet(){
-  if(window.L) return Promise.resolve();
-  if(leafletLoading) return leafletLoading;
-  leafletLoading = new Promise((res, rej)=>{
-    const css = document.createElement("link"); css.rel = "stylesheet";
-    css.href = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css"; document.head.appendChild(css);
-    const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js";
-    sc.onload = res; sc.onerror = ()=>{ leafletLoading = null; rej(new Error("โหลดแผนที่ไม่สำเร็จ")); };
+function loadLongdo(){
+  if(window.longdo && window.longdo.Map) return Promise.resolve();
+  if(longdoLoading) return longdoLoading;
+  longdoLoading = new Promise((res, rej)=>{
+    const sc = document.createElement("script");
+    sc.src = "https://api.longdo.com/map3/?key=" + LONGDO_KEY;
+    sc.onload = ()=> (window.longdo && window.longdo.Map) ? res() : (longdoLoading = null, rej(new Error("longdo")));
+    sc.onerror = ()=>{ longdoLoading = null; rej(new Error("โหลดแผนที่ไม่สำเร็จ")); };
     document.head.appendChild(sc);
   });
-  return leafletLoading;
+  return longdoLoading;
 }
+// แสดงชื่อสถานที่ใกล้หมุด และเติมลงช่องที่อยู่ (ถ้าลูกค้ายังไม่ได้พิมพ์เอง)
 function reverseGeocode(){
   clearTimeout(geoTimer);
   geoTimer = setTimeout(async ()=>{
     if(!pin) return;
     try{
-      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=th&zoom=18&lat=${pin.lat}&lon=${pin.lng}`);
+      const r = await fetch(`https://api.longdo.com/map/services/address?lon=${pin.lng}&lat=${pin.lat}&noelevation=1&key=${LONGDO_KEY}`);
       if(!r.ok) return;
-      const j = await r.json(); const a = j.address || {};
-      const txt = [a.road, a.neighbourhood || a.suburb, a.city_district || a.district, a.city || a.state].filter(Boolean).join(" ");
+      const j = await r.json();
+      const txt = [j.aoi, j.road, j.subdistrict, j.district].filter(Boolean).join(" ");
+      if(txt) setPinStatus("📍 ปักหมุดแล้ว: ใกล้ " + txt);
+      // เติมลงช่องที่อยู่ให้ ถ้าช่องว่าง หรือเป็นข้อความที่ระบบเติมไว้เอง (ไม่ทับที่ลูกค้าพิมพ์เอง)
       const inp = document.getElementById("custAddress");
       if(txt && inp && (!inp.value.trim() || inp.value.trim() === autoAddr)){ inp.value = txt; autoAddr = txt; }
-      if(txt) setPinStatus("📍 ปักหมุดแล้ว: " + txt);
     }catch(e){}
-  }, 700);
+  }, 600);
 }
-function setPin(lat, lng, fromMap){
+function setPin(lat, lng, moveMap){
   pin = { lat, lng };
   setPinStatus("📍 ปักหมุดแล้ว (" + lat.toFixed(5) + ", " + lng.toFixed(5) + ")");
-  if(pinMap && !fromMap) pinMap.setView([lat, lng], 17);
+  if(pinMap && moveMap){
+    try{ pinMap.location({ lon:lng, lat:lat }, true); pinMap.zoom(17, true); }catch(e){}
+    try{ if(pinMarker) pinMarker.location({ lon:lng, lat:lat }); }catch(e){}
+  }
   reverseGeocode();
 }
 async function openPinMap(lat, lng){
   document.getElementById("pinMapWrap").style.display = "block";
-  try{ await loadLeaflet(); }catch(e){ setPinStatus("โหลดแผนที่ไม่สำเร็จ ลองใหม่อีกครั้ง หรือพิมพ์ที่อยู่แทนได้เลย"); return; }
+  try{ await loadLongdo(); }catch(e){ setPinStatus("โหลดแผนที่ไม่สำเร็จ ลองใหม่อีกครั้ง หรือพิมพ์ที่อยู่แทนได้เลย"); return; }
   if(!pinMap){
-    const start = pin ? [pin.lat, pin.lng] : [lat || 13.8650, lng || 100.6050]; // เริ่มแถวบางเขน/รามอินทรา
-    pinMap = L.map("pinMap", { zoomControl:true }).setView(start, pin || lat ? 17 : 15);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom:19, attribution:"© OpenStreetMap" }).addTo(pinMap);
-    pinMap.on("moveend", ()=>{ const c = pinMap.getCenter(); setPin(c.lat, c.lng, true); });
-  }else{
-    setTimeout(()=> pinMap.invalidateSize(), 50);
-    if(lat != null) pinMap.setView([lat, lng], 17);
+    const start = pin ? { lon:pin.lng, lat:pin.lat } : (lat != null ? { lon:lng, lat:lat } : { lon:100.6050, lat:13.8650 }); // เริ่มแถวบางเขน/รามอินทรา
+    pinMap = new longdo.Map({ placeholder: document.getElementById("pinMap"), location: start, zoom: (pin || lat != null) ? 17 : 15 });
+    pinMarker = new longdo.Marker(start, { draggable:true });
+    pinMap.Overlays.add(pinMarker);
+    pinMap.Event.bind("overlayDrop", (ov)=>{ if(ov === pinMarker){ const l = ov.location(); setPin(l.lat, l.lon, false); } });
+    // แตะบนแผนที่เพื่อย้ายหมุดไปจุดนั้น
+    try{ pinMap.Event.bind("click", ()=>{ const l = pinMap.location(longdo.LocationMode.Pointer); if(l){ pinMarker.location(l); setPin(l.lat, l.lon, false); } }); }catch(e){}
   }
-  if(!pin){ const c = pinMap.getCenter(); setPin(c.lat, c.lng, true); }
+  if(pin){ setPin(pin.lat, pin.lng, true); }
+  else if(lat != null){ setPin(lat, lng, true); }
+  else { setPin(13.8650, 100.6050, false); }
 }
 document.getElementById("pinMapBtn").onclick = ()=> openPinMap();
 document.getElementById("pinGpsBtn").onclick = ()=>{
   if(!navigator.geolocation){ setPinStatus("เครื่องนี้ไม่รองรับระบุตำแหน่ง — เลือกบนแผนที่แทนได้"); return; }
   setPinStatus("กำลังหาตำแหน่งของคุณ...");
   navigator.geolocation.getCurrentPosition(
-    p=>{ pin = { lat:p.coords.latitude, lng:p.coords.longitude }; openPinMap(pin.lat, pin.lng).then(()=> setPin(pin.lat, pin.lng, false)); },
-    ()=> setPinStatus("ไม่ได้รับอนุญาตตำแหน่ง — กด \"เลือกบนแผนที่\" แล้วเลื่อนหมุดเองได้"),
+    p=>{ document.getElementById("pinWarn").style.display = "block"; openPinMap(p.coords.latitude, p.coords.longitude); },
+    ()=> setPinStatus("ไม่ได้รับอนุญาตตำแหน่ง — กด \"เลือกบนแผนที่\" แล้วลากหมุดเองได้"),
     { enableHighAccuracy:true, timeout:15000, maximumAge:30000 }
   );
 };
-document.getElementById("pinClear").onclick = ()=>{ pin = null; setPinStatus("ล้างหมุดแล้ว"); };
+document.getElementById("pinClear").onclick = ()=>{ pin = null; document.getElementById("pinWarn").style.display = "none"; setPinStatus("ล้างหมุดแล้ว"); };
 function syncMapBox(){ document.getElementById("mapBox").style.display = document.getElementById("orderType").value === "เดลิเวอรี่" ? "" : "none"; }
-document.getElementById("orderType").addEventListener("change", ()=>{ syncMapBox(); setTimeout(()=>{ if(pinMap) pinMap.invalidateSize(); }, 50); });
+document.getElementById("orderType").addEventListener("change", syncMapBox);
 syncMapBox();
 
 const PENDING_ORDERS_KEY = "longdocafe_pendingOrders";
