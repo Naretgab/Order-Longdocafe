@@ -260,6 +260,18 @@ const fresh = new Set();
 
 // ที่อยู่ที่ลูกค้าปักหมุดจะมีบรรทัด "📍 https://maps.google.com/?q=lat,lng" ต่อท้าย: แยกลิงก์ออกจากข้อความที่อยู่
 const MAP_RE = /📍?\s*https:\/\/maps\.google\.com\/\?q=-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?/;
+// ช่องทางที่ลูกค้าสั่งมา (บันทึกจากหน้าสั่งอาหาร ไว้ไล่สาเหตุเมื่อข้อความ LINE ไม่เข้า)
+function clientNote(o){
+  const i = o.client_info; if(!i || typeof i !== "object") return "";
+  const parts = []; let warn = false;
+  if(i.inClient === false){ parts.push("เปิดนอกแอป LINE"); warn = true; }
+  else if(i.inClient === true){ parts.push(i.ctx === "utou" ? "จากแชทร้าน" : i.ctx === "external" ? "ลิงก์ภายนอก (ในแอป LINE)" : "ในแอป LINE" + (i.ctx ? " (" + i.ctx + ")" : "")); if(i.ctx === "external") warn = true; }
+  if(i.friend === true) parts.push("เป็นเพื่อนแล้ว");
+  else if(i.friend === false){ parts.push("ยังไม่เพิ่มเพื่อน"); warn = true; }
+  else if(i.friendErr){ parts.push("เช็กเพื่อนไม่ได้"); }
+  if(i.os) parts.push(i.os);
+  return parts.length ? `<div style="font-size:12px;color:${warn ? "#b45309" : "#6b7280"}">${warn ? "⚠️ " : "📱 "}${esc(parts.join(" · "))}</div>` : "";
+}
 function mapUrlOf(a){ const m = String(a || "").match(/https:\/\/maps\.google\.com\/\?q=-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?/); return m ? m[0] : ""; }
 function addrPlain(a){ return String(a || "").replace(MAP_RE, "").replace(/\s+$/,"").trim(); }
 function esc(v){
@@ -411,6 +423,7 @@ function render(){
       <div class="meta">
         <div><b>${esc(o.customer_name)}</b> · ${esc(timeAgo(o.created_at))}</div>
         <div>เวลา: <b>${esc(o.time_text)}</b></div>
+        ${clientNote(o)}
         ${o.address ? `<div>ที่อยู่: ${esc(addrPlain(o.address))}</div>${mapUrlOf(o.address) ? `<a class="call" href="${esc(mapUrlOf(o.address))}" target="_blank" rel="noopener">📍 เปิดแผนที่นำทาง</a>` : ""}` : ""}
         ${o.note ? `<div>หมายเหตุ/เบอร์: <b>${esc(o.note)}</b></div>` : ""}
         ${phoneOf(o.note) ? `<a class="call" href="tel:${esc(phoneOf(o.note).replace(/\D/g,""))}">📞 โทร ${esc(phoneOf(o.note))}</a>` : ""}

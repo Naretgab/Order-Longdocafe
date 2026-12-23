@@ -1666,6 +1666,8 @@ try{ lineUserId = localStorage.getItem("longdocafe_lineUserId") || ""; }catch(e)
   sc.src = "https://static.line-scdn.net/liff/edge/2/sdk.js";
   sc.onload = ()=>{
     window.liff.init({ liffId: LIFF_ID }).then(()=>{
+      refreshClientInfo();
+      document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) refreshClientInfo(); });
       if(!window.liff.isLoggedIn()) return; // ไม่บังคับล็อกอิน: ลูกค้าที่เปิดผ่าน LINE (liff.line.me/...) จะได้ userId
       return window.liff.getProfile().then(p=>{
         lineUserId = p.userId;
@@ -1680,6 +1682,29 @@ try{ lineUserId = localStorage.getItem("longdocafe_lineUserId") || ""; }catch(e)
   };
   document.head.appendChild(sc);
 })();
+/* ===== ข้อมูลช่องทางที่ลูกค้าเปิดหน้านี้ (บันทึกไปกับออเดอร์ ไว้ไล่สาเหตุเมื่อข้อความ LINE ไม่เข้า) ===== */
+let clientInfo = null;
+async function refreshClientInfo(){
+  const L = window.liff; if(!L) return;
+  const i = {};
+  try{ i.inClient = !!L.isInClient(); }catch(e){}
+  try{ i.os = L.getOS(); }catch(e){}
+  try{ const c = L.getContext && L.getContext(); if(c) i.ctx = c.type; }catch(e){}
+  try{ i.loggedIn = !!L.isLoggedIn(); }catch(e){}
+  try{ const f = await L.getFriendship(); i.friend = !!f.friendFlag; }catch(e){ i.friendErr = String((e && e.message) || e).slice(0,80); }
+  clientInfo = i;
+  showFriendBanner(i.friend === false);
+}
+function showFriendBanner(show){
+  let b = document.getElementById("friendBanner");
+  if(!show){ if(b) b.remove(); return; }
+  if(b) return;
+  b = document.createElement("div"); b.id = "friendBanner";
+  b.style.cssText = "background:#fff7e6;border-bottom:1px solid #f59e0b;color:#92400e;padding:10px 14px;font-size:14px;display:flex;gap:10px;align-items:center;position:sticky;top:0;z-index:55";
+  b.innerHTML = '<div style="flex:1;line-height:1.4">เพิ่มเพื่อนร้านก่อนสั่ง เพื่อรับสรุปออเดอร์และแจ้งเตือนเมื่อเสร็จ</div>'
+    + '<a href="https://line.me/R/ti/p/' + encodeURIComponent(LINE_OA_ID) + '" style="background:#06c755;color:#fff;border-radius:10px;padding:8px 12px;font-weight:700;text-decoration:none;white-space:nowrap">เพิ่มเพื่อน</a>';
+  document.body.insertBefore(b, document.body.firstChild);
+}
 let shopOpen = true;
 function applyShopState(){
   let b = document.getElementById("closedBanner");
@@ -1822,6 +1847,7 @@ function buildOrderPayload(){
     address: addressWithPin(document.getElementById("custAddress").value.trim()),
     note: document.getElementById("orderNote").value.trim(),
     line_user_id: lineUserId || null,
+    client_info: clientInfo || null,
     items,
     total: cart.reduce((s,l)=> s + (l.unitPrice||0)*l.qty, 0)
   };
@@ -1860,27 +1886,30 @@ let lastSubmittedOrderId = "";
 // ให้ LINE ของลูกค้า "พิมพ์" ข้อความเข้าแชทร้านเอง เพื่อให้ร้านเห็นชื่อ/ห้องแชทลูกค้าใน LINE OA
 // (ต้องเปิดผ่านแอป LINE + เปิด scope chat_message.write ใน LIFF) ถ้าส่งไม่ได้จะข้ามเงียบๆ
 async function postOrderToOaChat(orderId){
+  let no = "";
   try{
-    if(!(window.liff && window.liff.isInClient && window.liff.isInClient())) return;
-    let no = "";
-    try{
-      const r = await supabaseClient.rpc("get_order_no", { p_id: orderId });
-      if(!r.error && r.data != null) no = String(r.data);
-    }catch(e){}
-    await window.liff.sendMessages([{ type:"text", text: no ? `ฉันทำการสั่ง Order#${no}` : "ฉันทำการสั่งออเดอร์" }]);
-  }catch(e){ console.warn("sendMessages ไม่สำเร็จ:", (e && e.message) || e); }
+    const r = await supabaseClient.rpc("get_order_no", { p_id: orderId });
+    if(!r.error && r.data != null) no = String(r.data);
+  }catch(e){}
+  const text = no ? `ฉันทำการสั่ง Order#${no}` : "ฉันทำการสั่งออเดอร์";
+  try{
+    if(!(window.liff && window.liff.isInClient && window.liff.isInClient())) return { ok:false, text };
+    await window.liff.sendMessages([{ type:"text", text }]);
+    return { ok:true, text };
+  }catch(e){ console.warn("sendMessages ไม่สำเร็จ:", (e && e.message) || e); return { ok:false, text }; }
 }
 window.addEventListener("online", flushPendingOrders);
 setTimeout(flushPendingOrders, 3000);
 
-function showOrderSentModal(){
+function showOrderSentModal(chatText){
   const ov = document.createElement("div");
   ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px";
   ov.innerHTML = '<div style="background:#fff;border-radius:18px;padding:26px 22px;max-width:320px;width:100%;text-align:center;font-family:inherit">'
     + '<div style="font-size:44px">✅</div>'
     + '<div style="font-size:18px;font-weight:700;margin:6px 0 8px">ส่งออเดอร์ให้ร้านเรียบร้อยแล้ว</div>'
     + '<div style="font-size:15px;color:#555;line-height:1.5">ร้านจะส่งข้อความสรุปออเดอร์กลับไปทาง LINE ของท่านในอีกสักครู่ค่ะ</div>'
-    + '<button type="button" style="margin-top:18px;width:100%;border:0;border-radius:12px;padding:13px;font-size:16px;font-weight:700;color:#fff;background:#06c755">ตกลง</button></div>';
+    + (chatText ? '<a href="https://line.me/R/oaMessage/' + encodeURIComponent(LINE_OA_ID) + '/?' + encodeURIComponent(chatText) + '" style="display:block;margin-top:14px;border:2px solid #06c755;border-radius:12px;padding:11px;font-size:15px;font-weight:700;color:#059142;text-decoration:none">💬 แจ้งร้านทางแชท (กดส่ง 1 ครั้ง)</a>' : '')
+    + '<button type="button" style="margin-top:12px;width:100%;border:0;border-radius:12px;padding:13px;font-size:16px;font-weight:700;color:#fff;background:#06c755">ตกลง</button></div>';
   ov.querySelector("button").onclick = ()=> ov.remove();
   document.body.appendChild(ov);
 }
@@ -1906,10 +1935,10 @@ document.getElementById("sendLineBtn").onclick = async ()=>{
   }
   if(supabaseClient && lineUserId && delivered){
     // รู้ LINE ของลูกค้าแล้ว: ร้านจะส่งสรุปออเดอร์กลับไปทาง LINE เอง ลูกค้าไม่ต้องพิมพ์ส่งมา
-    await postOrderToOaChat(lastSubmittedOrderId);
+    const chat = await postOrderToOaChat(lastSubmittedOrderId);
     cart = [];
     updateCartBar(); renderCartDrawer();
-    showOrderSentModal();
+    showOrderSentModal(chat.ok ? "" : chat.text);
     return;
   }
   // ไม่ทราบ LINE ของลูกค้า (เปิดนอกแอป LINE): ใช้วิธีเดิม เปิดแชทร้านพร้อมข้อความ
