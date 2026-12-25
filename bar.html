@@ -437,7 +437,7 @@ function render(){
           ${(it.opts||[]).map(x=>`<div class="op">• ${esc(x)}</div>`).join("")}
           ${it.note ? `<div class="nt">📝 ${esc(it.note)}</div>` : ""}
         </div></div>`).join("")}</div>`}
-      <div class="cf"><div class="tot">รวม ${esc(fmt(o.total))}</div>
+      <div class="cf"><div class="tot">${Number(o.discount) > 0 ? `<span style="font-size:.8em;font-weight:500;color:var(--red)">ส่วนลด −${esc(fmt(o.discount))}</span> · ` : ""}รวม ${esc(fmt(o.total))}</div>
         ${(st0==="new" && o.summary_sent_at) ? `<span class="sentnote" style="color:#7c3aed">✓ ส่งสรุปให้ลูกค้าแล้ว ${esc(new Date(o.summary_sent_at).toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"}))} น.</span>` : ""}
         ${o.status==="done" && o.notified_at ? `<span class="sentnote" style="color:var(--g)">✓ แจ้งลูกค้าแล้ว</span>` : ""}
         ${(st0==="summarized"||st0==="preparing"||o.status==="done") ? `<button class="btn sec" style="color:#374151;border-color:#9ca3af" data-act="reprint">🖨 พิมพ์</button>` : ""}
@@ -659,7 +659,7 @@ async function openEdit(id){
   const o = orders.get(id); if(!o) return;
   draft = {
     id, order_no:o.order_no, customer_name:o.customer_name || "", order_type:o.order_type || "เดลิเวอรี่", time_text:o.time_text || "",
-    address:o.address || "", note:o.note || "", total:Number(o.total) || 0,
+    address:o.address || "", note:o.note || "", total:Number(o.total) || 0, discount:Number(o.discount) || 0,
     items:(Array.isArray(o.items) ? o.items : []).map(it=>({ name:it.name || "", qty:Number(it.qty) || 1, unitPrice:Number(it.unitPrice) || 0, opts:[...(it.opts || [])], note:it.note || "" }))
   };
   totalTouched = false;
@@ -688,14 +688,17 @@ function renderEdit(){
       <button type="button" class="add" style="border-color:var(--red);color:var(--red)" data-rmitem="1">ลบรายการนี้</button></div>`;
   });
   h += `<button type="button" class="add" id="eAddItem">+ เพิ่มรายการสินค้า</button>
-    <label style="margin-top:18px">ยอดรวม (บาท)</label>
+    <label style="margin-top:18px">ส่วนลด (บาท)</label>
+    <input id="eDisc" type="number" inputmode="decimal" min="0" placeholder="0" value="${d.discount ? esc(d.discount) : ""}">
+    <label style="margin-top:12px">ยอดรวมสุทธิ (บาท)</label>
     <input id="eTotal" type="number" inputmode="decimal" min="0" value="${esc(d.total)}">
     <button type="button" class="add" id="eRecalc">คำนวณยอดใหม่จากรายการ (${esc(fmt(calcTotal(d.items)))})</button>
-    <div style="font-size:12px;color:var(--mut);margin-top:6px">ถ้าไม่แตะช่องยอดรวม ระบบจะคำนวณใหม่จากรายการให้ตอนบันทึก ใส่ยอดเองได้ถ้ามีค่าส่งหรือส่วนลด</div>`;
+    <div style="font-size:12px;color:var(--mut);margin-top:6px">ถ้าไม่แตะช่องยอดรวม ระบบจะคำนวณใหม่จากรายการให้ตอนบันทึก ยอดสุทธิ = ราคารายการรวม − ส่วนลด (ใส่ยอดเองได้ถ้ามีค่าส่ง)</div>`;
   $("editBody").innerHTML = h;
   $("eTotal").oninput = ()=>{ totalTouched = true; };
+  $("eDisc").oninput = ()=>{ if(totalTouched) return; readEdit(); $("eTotal").value = Math.max(0, calcTotal(draft.items) - draft.discount); };
   $("eAddItem").onclick = ()=>{ readEdit(); draft.items.push({ name:"", qty:1, unitPrice:0, opts:[], note:"" }); renderEdit(); $("editBody").lastElementChild && setTimeout(()=> $("editBody").scrollTo({ top:$("editBody").scrollHeight, behavior:"smooth" }), 50); };
-  $("eRecalc").onclick = ()=>{ readEdit(); draft.total = calcTotal(draft.items); totalTouched = true; renderEdit(); };
+  $("eRecalc").onclick = ()=>{ readEdit(); draft.total = Math.max(0, calcTotal(draft.items) - draft.discount); totalTouched = true; renderEdit(); };
   document.querySelectorAll("#editBody .eit").forEach(box=>{
     const i = Number(box.dataset.i);
     box.querySelector("[data-addopt]").onclick = ()=>{ readEdit(); draft.items[i].opts.push(""); renderEdit(); };
@@ -711,7 +714,7 @@ function renderEdit(){
 function readEdit(){
   const d = draft;
   d.customer_name = $("eName").value; d.order_type = $("eType").value; d.time_text = $("eTime").value;
-  d.address = $("eAddr").value; d.note = $("eNote").value; d.total = Number($("eTotal").value) || 0;
+  d.address = $("eAddr").value; d.note = $("eNote").value; d.total = Number($("eTotal").value) || 0; d.discount = Math.max(0, Number($("eDisc").value) || 0);
   document.querySelectorAll("#editBody .eit").forEach(box=>{
     const it = d.items[Number(box.dataset.i)]; if(!it) return;
     it.name = box.querySelector(".iName").value; it.qty = Number(box.querySelector(".iQty").value) || 0;
@@ -726,9 +729,9 @@ $("editSave").onclick = async ()=>{
   const d = draft, items = d.items.map(it=>({ name:it.name.trim(), qty:Math.round(it.qty), unitPrice:it.unitPrice, opts:it.opts.map(x=>x.trim()).filter(Boolean), note:it.note.trim() }));
   if(!items.length){ alert("ต้องมีสินค้าอย่างน้อย 1 รายการ"); return; }
   if(items.some(it=> !it.name || it.qty < 1)){ alert("ทุกรายการต้องมีชื่อสินค้าและจำนวนอย่างน้อย 1"); return; }
-  const total = totalTouched ? d.total : calcTotal(items);
+  const discount = d.discount, total = totalTouched ? d.total : Math.max(0, calcTotal(items) - discount);
   const patch = { customer_name:d.customer_name.trim() || "ลูกค้า", order_type:d.order_type, time_text:d.time_text.trim() || "ทันที",
-                  address:d.address.trim(), note:d.note.trim(), items, total, updated_at:new Date().toISOString() };
+                  address:d.address.trim(), note:d.note.trim(), items, total, discount, updated_at:new Date().toISOString() };
   $("editSave").disabled = true;
   const { error } = await sb.from("orders").update(patch).eq("id", d.id);
   $("editSave").disabled = false;
@@ -812,7 +815,10 @@ function ticketCanvas(o, width, scale){
     if(it.note) text("* " + it.note, false, 22, "left", { indent:12 });
   });
   dash();
-  row("รวม", baht(o.total), false, 24);
+  if(Number(o.discount) > 0){
+    row("รวม", baht(items.reduce((t,it)=> t + (Number(it.unitPrice)||0) * (Number(it.qty)||1), 0)), false, 24);
+    row("ส่วนลด", "-" + baht(o.discount), false, 24);
+  } else row("รวม", baht(o.total), false, 24);
   row("ยอดรวม", baht(o.total), false, 34);
   if(imgOk(qrImg)){ gap(6); text("สแกน QR ชำระเงิน", false, 20, "center"); P.push({ k:"img", img:qrImg, w:width - 24 }); }
   dash();
@@ -1055,7 +1061,7 @@ async function btSend(bytes){
 
 function slimOrder(o){
   return { order_no:o.order_no, created_at:o.created_at, order_type:o.order_type, time_text:o.time_text, customer_name:o.customer_name,
-           address:o.address || "", note:o.note || "", total:o.total, items:o.items };
+           address:o.address || "", note:o.note || "", total:o.total, discount:o.discount || 0, items:o.items };
 }
 function b64ToBytes(b64){ const bin = atob(b64); const u = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
 
