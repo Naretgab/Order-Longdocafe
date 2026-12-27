@@ -18,6 +18,12 @@
   }
   .promo{margin:0 16px 4px;max-width:720px;border-radius:18px;overflow:hidden;background:var(--brown);color:#fff;box-shadow:var(--shadow);position:relative}
   @media(min-width:760px){.promo{margin:0 auto 4px}}
+  .promo .track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .promo .track::-webkit-scrollbar{display:none}
+  .promo .slide{flex:0 0 100%;scroll-snap-align:center;position:relative}
+  .promo .dots{position:absolute;top:10px;right:12px;display:flex;gap:6px}
+  .promo .dots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.55);transition:.2s}
+  .promo .dots i.on{background:#fff;width:18px;border-radius:4px}
   .promo img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;object-position:center 60%}
   .promo .pm{position:absolute;left:0;right:0;bottom:0;padding:36px 16px 14px;background:linear-gradient(180deg,rgba(61,42,30,0),rgba(61,42,30,.88) 55%)}
   .promo .tag{display:inline-block;background:var(--gold);color:#fff;font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;margin-bottom:6px;letter-spacing:.02em}
@@ -625,13 +631,38 @@
 </header>
 
 <div class="promo" id="promoBanner">
-  <img src="images/promo-set.jpg" alt="เซตเครื่องดื่มคู่เบเกอรี่" loading="eager">
-  <div class="pm">
-    <span class="tag">🎉 โปรโมชั่น</span>
-    <div class="t">เซตเครื่องดื่มคู่เบเกอรี่<br>ลดสูงสุด <b>10.-</b></div>
-    <div class="s">สั่งเครื่องดื่มคู่กับเบเกอรี่ รับส่วนลดจากทางร้าน</div>
+  <div class="track" id="promoTrack">
+    <div class="slide">
+      <img src="images/promo-set.jpg" alt="เซตเครื่องดื่มคู่เบเกอรี่">
+      <div class="pm">
+        <span class="tag">🎉 โปรโมชั่น</span>
+        <div class="t">เซตเครื่องดื่มคู่เบเกอรี่<br>ลดสูงสุด <b>10.-</b></div>
+        <div class="s">สั่งเครื่องดื่มคู่กับเบเกอรี่ รับส่วนลดจากทางร้าน</div>
+      </div>
+    </div>
+    <div class="slide">
+      <img src="images/promo-shio.jpg" alt="Shi’O Pan Classic" loading="lazy">
+      <div class="pm">
+        <span class="tag">🥐 เบเกอรี่แนะนำ</span>
+        <div class="t">Shi’O Pan Classic <b>55.-</b></div>
+      </div>
+    </div>
   </div>
+  <div class="dots" id="promoDots"><i class="on"></i><i></i></div>
 </div>
+<script>
+(function(){
+  const tr=document.getElementById("promoTrack"), dots=[...document.querySelectorAll("#promoDots i")];
+  if(!tr) return;
+  const n=dots.length; let idx=0, timer=null;
+  const go=i=>{ idx=(i+n)%n; tr.scrollTo({left:idx*tr.clientWidth,behavior:"smooth"}); };
+  tr.addEventListener("scroll",()=>{ const i=Math.round(tr.scrollLeft/tr.clientWidth); if(i!==idx||!dots[i].classList.contains("on")){ idx=i; dots.forEach((d,k)=>d.classList.toggle("on",k===i)); } },{passive:true});
+  const start=()=>{ stop(); timer=setInterval(()=>go(idx+1),5000); }, stop=()=>{ if(timer) clearInterval(timer); timer=null; };
+  ["touchstart","mousedown","wheel"].forEach(e=>tr.addEventListener(e,stop,{passive:true}));
+  ["touchend","mouseup"].forEach(e=>tr.addEventListener(e,()=>setTimeout(start,8000),{passive:true}));
+  start();
+})();
+</script>
 
 <div class="wrap">
   <div class="cat-tabs" id="catTabs"></div>
@@ -1093,7 +1124,7 @@ function applyMenuCustomizations(){
 // หน้าแรกที่ลูกค้าเข้ามาเจอ ให้เป็นหมวด Coffee เสมอ (ไม่ว่าลำดับหมวดหมู่จริงใน Supabase จะเรียงยังไงก็ตาม)
 // ถ้าหาหมวด Coffee ไม่เจอ (เช่นเปลี่ยนชื่อหมวดไปแล้ว) จะ fallback ไปหมวดแรกสุดแทน
 function defaultLandingCategory(){
-  return Object.keys(MENU).includes("Coffee") ? "Coffee" : Object.keys(MENU)[0];
+  return Object.keys(MENU).includes("Bakery") ? "Bakery" : Object.keys(MENU)[0];
 }
 
 /* ===================== STATE ===================== */
@@ -2629,7 +2660,7 @@ async function boot(){
   await loadMenuFromSupabase(); // ถ้าไม่ได้ตั้งค่า/โหลดไม่สำเร็จ/ตารางว่าง จะยังคงใช้ FALLBACK_MENU ที่ MENU ชี้ไว้อยู่แล้ว
   await loadCustomOptionGroups(); // กลุ่มตัวเลือกทั้งหมด (5 กลุ่มมาตรฐาน + ที่ร้านสร้างเอง) โหลดจาก Supabase
   applyMenuCustomizations();
-  activeCat = defaultLandingCategory(); // หน้าแรกที่เข้ามาเป็นหมวด Coffee เสมอ
+  activeCat = defaultLandingCategory(); // หน้าแรกที่เข้ามาเป็นหมวด Bakery เสมอ
 
   renderTabs();
   renderMenu();
