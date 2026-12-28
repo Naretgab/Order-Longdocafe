@@ -16,20 +16,15 @@
     --rule:#E3D6C0;
     --shadow: 0 6px 18px rgba(61,42,30,0.10);
   }
-  .promo{margin:0 16px 4px;max-width:720px;border-radius:18px;overflow:hidden;background:var(--brown);color:#fff;box-shadow:var(--shadow);position:relative}
+  .promo{margin:0 16px 4px;max-width:720px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
   @media(min-width:760px){.promo{margin:0 auto 4px}}
-  .promo .track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch}
-  .promo .track::-webkit-scrollbar{display:none}
-  .promo .slide{flex:0 0 100%;scroll-snap-align:center;position:relative}
-  .promo .dots{position:absolute;top:10px;right:12px;display:flex;gap:6px}
-  .promo .dots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.55);transition:.2s}
-  .promo .dots i.on{background:#fff;width:18px;border-radius:4px}
-  .promo img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;object-position:center 60%}
-  .promo .pm{position:absolute;left:0;right:0;bottom:0;padding:36px 16px 14px;background:linear-gradient(180deg,rgba(61,42,30,0),rgba(61,42,30,.88) 55%)}
-  .promo .tag{display:inline-block;background:var(--gold);color:#fff;font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;margin-bottom:6px;letter-spacing:.02em}
-  .promo .t{font-size:19px;font-weight:800;line-height:1.3}
+  .promo .card{position:relative;border-radius:16px;overflow:hidden;background:var(--brown);color:#fff;box-shadow:var(--shadow);aspect-ratio:3/4}
+  .promo img{display:block;width:100%;height:100%;object-fit:cover}
+  .promo .pm{position:absolute;left:0;right:0;bottom:0;padding:34px 10px 10px;background:linear-gradient(180deg,rgba(61,42,30,0),rgba(61,42,30,.9) 60%)}
+  .promo .tag{display:inline-block;background:var(--gold);color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px;margin-bottom:5px}
+  .promo .t{font-size:15px;font-weight:800;line-height:1.3}
   .promo .t b{color:var(--gold-soft)}
-  .promo .s{font-size:12.5px;opacity:.9;margin-top:2px}
+  .promo .s{font-size:11px;opacity:.9;margin-top:2px;line-height:1.35}
   *{box-sizing:border-box;}
   body{
     margin:0;
@@ -631,38 +626,22 @@
 </header>
 
 <div class="promo" id="promoBanner">
-  <div class="track" id="promoTrack">
-    <div class="slide">
-      <img src="images/promo-set.jpg" alt="เซตเครื่องดื่มคู่เบเกอรี่">
-      <div class="pm">
-        <span class="tag">🎉 โปรโมชั่น</span>
-        <div class="t">เซตเครื่องดื่มคู่เบเกอรี่<br>ลดสูงสุด <b>10.-</b></div>
-        <div class="s">สั่งเครื่องดื่มคู่กับเบเกอรี่ รับส่วนลดจากทางร้าน</div>
-      </div>
-    </div>
-    <div class="slide">
-      <img src="images/promo-shio.jpg" alt="Shi’O Pan Classic" loading="lazy">
-      <div class="pm">
-        <span class="tag">🥐 เบเกอรี่แนะนำ</span>
-        <div class="t">Shi’O Pan Classic <b>55.-</b></div>
-      </div>
+  <div class="card">
+    <img src="images/promo-set-v.jpg" alt="เซตเครื่องดื่มคู่เบเกอรี่">
+    <div class="pm">
+      <span class="tag">🎉 โปรโมชั่น</span>
+      <div class="t">เซตเครื่องดื่มคู่เบเกอรี่<br>ลดสูงสุด <b>10.-</b></div>
+      <div class="s">รับส่วนลดจากทางร้าน</div>
     </div>
   </div>
-  <div class="dots" id="promoDots"><i class="on"></i><i></i></div>
+  <div class="card">
+    <img src="images/promo-shio-v.jpg" alt="Shi’O Pan Classic">
+    <div class="pm">
+      <span class="tag">🥐 เมนูแนะนำ</span>
+      <div class="t">Shi’O Pan Classic <b>55.-</b></div>
+    </div>
+  </div>
 </div>
-<script>
-(function(){
-  const tr=document.getElementById("promoTrack"), dots=[...document.querySelectorAll("#promoDots i")];
-  if(!tr) return;
-  const n=dots.length; let idx=0, timer=null;
-  const go=i=>{ idx=(i+n)%n; tr.scrollTo({left:idx*tr.clientWidth,behavior:"smooth"}); };
-  tr.addEventListener("scroll",()=>{ const i=Math.round(tr.scrollLeft/tr.clientWidth); if(i!==idx||!dots[i].classList.contains("on")){ idx=i; dots.forEach((d,k)=>d.classList.toggle("on",k===i)); } },{passive:true});
-  const start=()=>{ stop(); timer=setInterval(()=>go(idx+1),5000); }, stop=()=>{ if(timer) clearInterval(timer); timer=null; };
-  ["touchstart","mousedown","wheel"].forEach(e=>tr.addEventListener(e,stop,{passive:true}));
-  ["touchend","mouseup"].forEach(e=>tr.addEventListener(e,()=>setTimeout(start,8000),{passive:true}));
-  start();
-})();
-</script>
 
 <div class="wrap">
   <div class="cat-tabs" id="catTabs"></div>
