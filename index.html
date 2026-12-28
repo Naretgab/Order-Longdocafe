@@ -119,9 +119,9 @@
     flex-direction:column;
   }
   .item-grid{ grid-auto-flow:dense; }
-  .item.featured{ grid-column:span 2; grid-row:span 2; flex-direction:row; border:2px solid var(--gold); box-shadow:0 10px 26px rgba(184,134,59,.28); }
+  .item.featured{ grid-column:span 2; flex-direction:row; border:2px solid var(--gold); box-shadow:0 10px 26px rgba(184,134,59,.28); }
   .item.featured.fx-right{ flex-direction:row-reverse; }
-  .item.featured .item-photo{ flex:0 0 52%; width:52%; height:auto; aspect-ratio:3/4; padding:14px; background:linear-gradient(160deg,#fff8ea,var(--cream)); }
+  .item.featured .item-photo{ background:linear-gradient(160deg,#fff8ea,var(--cream)); }
   .item.featured .item-photo img{ filter:drop-shadow(0 14px 16px rgba(61,42,30,.22)); }
   .item.featured .item-price-tag{ display:none; }
   .item.featured .item-main{ flex:1; padding:18px 16px; justify-content:center; gap:10px; min-width:0; }
@@ -130,6 +130,25 @@
   .item.featured .item-desc{ font-size:13px; margin-top:6px; }
   .item.featured .item-price-big{ display:block; font-size:28px; font-weight:800; color:var(--gold); line-height:1.1; }
   .item .item-price-big{ display:none; }
+  /* 2x2 รูปแนวตั้ง 3:4 + ข้อความอีกฝั่ง */
+  .item.featured.fl-tall{ grid-row:span 2; }
+  .item.featured.fl-tall .item-photo{ flex:0 0 52%; width:52%; height:auto; aspect-ratio:3/4; padding:14px; }
+  /* 2:1 (กว้าง 2 คอลัมน์ สูง 1 แถว) รูปครึ่งหนึ่ง + ข้อความอีกฝั่ง */
+  .item.featured.fl-wide{ aspect-ratio:2/1; }
+  .item.featured.fl-wide .item-photo{ flex:0 0 46%; width:46%; height:auto; padding:10px; }
+  .item.featured.fl-wide .item-main{ padding:12px 14px; gap:6px; }
+  .item.featured.fl-wide .item-name{ font-size:16px; }
+  .item.featured.fl-wide .item-desc{ font-size:12px; margin-top:3px; }
+  .item.featured.fl-wide .item-price-big{ font-size:22px; }
+  /* 2x2 รูปเต็มการ์ด ชื่อ+ราคาอยู่ด้านล่าง (แบบเดียวกับแบนเนอร์) */
+  .item.featured.fl-full{ grid-row:span 2; aspect-ratio:1/1; position:relative; flex-direction:column; color:#fff; background:var(--brown); }
+  .item.featured.fl-full .item-photo{ position:absolute; inset:0; width:100%; height:100%; padding:0; background:linear-gradient(160deg,#fff8ea,var(--cream)); }
+  .item.featured.fl-full .item-photo img{ width:100%; height:100%; max-width:none; max-height:none; object-fit:cover; filter:none; }
+  .item.featured.fl-full .item-main{ position:absolute; left:0; right:0; bottom:0; flex:none; padding:44px 16px 14px; justify-content:flex-end; gap:6px; background:linear-gradient(180deg,rgba(61,42,30,0),rgba(61,42,30,.9) 60%); }
+  .item.featured.fl-full .item-name{ color:#fff; font-size:20px; }
+  .item.featured.fl-full .item-desc{ color:rgba(255,255,255,.85); }
+  .item.featured.fl-full .item-price-big{ color:var(--gold-soft); font-size:26px; }
+  .item.featured.fl-full .item-tap-hint{ color:#fff; opacity:.9; }
   .item-photo{
     position:relative;
     height:132px;
@@ -863,7 +882,7 @@ function buildMenuFromRows(rows){
     it.optionGroupKeys = Array.isArray(row.option_groups) ? row.option_groups : [];
     if(row.desc_text) it.desc = row.desc_text;
     if(row.badge) it.badge = row.badge; // 'bestseller' | 'new'
-    if(row.featured){ it.featured = true; it.featuredSide = row.featured_side === "right" ? "right" : "left"; } // ขยายการ์ดเป็น 2x2 เชียร์ขาย (รูปแนวตั้ง 3:4 ซ้าย/ขวา)
+    if(row.featured){ it.featured = true; it.featuredSide = row.featured_side === "right" ? "right" : "left"; it.featuredLayout = ["wide","full"].includes(row.featured_layout) ? row.featured_layout : "tall"; } // ขยายการ์ดเป็น 2x2 เชียร์ขาย (รูปแนวตั้ง 3:4 ซ้าย/ขวา)
     menu[row.category][row.subcategory].push(it);
   });
   return menu;
@@ -1362,7 +1381,7 @@ function renderMenu(){
       const card = document.createElement("div");
       card.className = "item";
       card.dataset.item = item.id;
-      if(item.featured){ card.classList.add("featured"); if(item.featuredSide === "right") card.classList.add("fx-right"); }
+      if(item.featured){ card.classList.add("featured"); card.classList.add("fl-" + (item.featuredLayout || "tall")); if(item.featuredSide === "right") card.classList.add("fx-right"); }
 
       const hasOptions = Object.keys(item.options).length > 0;
       const photoHtml = item.img
@@ -2051,6 +2070,7 @@ function flattenMenuToEditRows(){
           badge: it.badge || "",
           featured: !!it.featured,
           featuredSide: it.featuredSide || "left",
+          featuredLayout: it.featuredLayout || "tall",
           categoryOrder: catIdx,
           subcategoryOrder: subIdx,
           sortOrder: itemIdx,
@@ -2206,8 +2226,13 @@ function renderMenuAdminPanel(){
         </select>
       </div>
       <div class="mi-row-line3">
-        <label style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--brown)"><input type="checkbox" class="mi-featured" ${row.featured ? "checked" : ""} style="width:20px;height:20px"> ⭐ เชียร์ขาย (การ์ดใหญ่ 2x2)</label>
-        <select class="mi-featured-side" title="ตำแหน่งรูป">
+        <label style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--brown)"><input type="checkbox" class="mi-featured" ${row.featured ? "checked" : ""} style="width:20px;height:20px"> ⭐ เชียร์ขาย (การ์ดใหญ่)</label>
+        <select class="mi-featured-layout" title="รูปแบบการ์ด">
+          <option value="tall" ${(row.featuredLayout||"tall") === "tall" ? "selected" : ""}>2x2 รูปแนวตั้ง 3:4 + ข้อความข้างๆ</option>
+          <option value="full" ${row.featuredLayout === "full" ? "selected" : ""}>2x2 รูปเต็ม ชื่อ/ราคาด้านล่าง</option>
+          <option value="wide" ${row.featuredLayout === "wide" ? "selected" : ""}>2:1 รูป + ข้อความข้างๆ</option>
+        </select>
+        <select class="mi-featured-side" title="ตำแหน่งรูป (ไม่มีผลกับแบบรูปเต็ม)">
           <option value="left" ${row.featuredSide !== "right" ? "selected" : ""}>รูปอยู่ซ้าย</option>
           <option value="right" ${row.featuredSide === "right" ? "selected" : ""}>รูปอยู่ขวา</option>
         </select>
@@ -2342,6 +2367,7 @@ function readMenuAdminPanelIntoRows(){
     row.badge = rowEl.querySelector(".mi-badge").value || "";
     row.featured = !!rowEl.querySelector(".mi-featured")?.checked;
     row.featuredSide = rowEl.querySelector(".mi-featured-side")?.value === "right" ? "right" : "left";
+    row.featuredLayout = rowEl.querySelector(".mi-featured-layout")?.value || "tall";
     // category/subcategory/optionGroupKeys ถูกอัปเดตตรงๆ ในตัวแปร row โดย handler ของปุ่ม/select แต่ละอันอยู่แล้ว
   });
 }
@@ -2355,7 +2381,7 @@ document.getElementById("addMenuItemBtn").onclick = ()=>{
   menuEditRows.unshift({
     id: "item_" + Date.now().toString(36),
     category: menuAdminActiveCategory || "", subcategory: "",
-    name: "", price: 0, image: "", optionGroupKeys: [], desc: "", badge: "", featured: false, featuredSide: "left",
+    name: "", price: 0, image: "", optionGroupKeys: [], desc: "", badge: "", featured: false, featuredSide: "left", featuredLayout: "tall",
     categoryOrder: -1, subcategoryOrder: -1, sortOrder: -1,
     isNew: true,
   });
@@ -2404,6 +2430,7 @@ document.getElementById("saveMenuAdminBtn").onclick = async ()=>{
         badge: r.badge || null,
         featured: !!r.featured,
         featured_side: r.featuredSide === "right" ? "right" : "left",
+        featured_layout: ["wide","full"].includes(r.featuredLayout) ? r.featuredLayout : "tall",
         category_order: catOrderMap[r.category],
         subcategory_order: subOrderMap[subKey],
         sort_order: sortCounters[subKey],
