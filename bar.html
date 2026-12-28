@@ -100,7 +100,7 @@ main{padding:12px;max-width:760px;margin:0 auto}
 #printBody .row .btn{flex:1}
 .warn{margin:0 14px 10px;padding:8px 10px;border-radius:10px;background:#fff4e5;color:#b45309;font-size:13px;font-weight:700}
 .call{display:inline-block;margin:2px 0 0;padding:7px 12px;border-radius:10px;background:#e8f8ef;color:var(--gd);font-weight:800;font-size:15px;text-decoration:none}
-#shopBar{display:flex;gap:8px;padding:10px 12px;background:#fff;border-bottom:1px solid var(--bd)}
+#shopBar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px;background:#fff;border-bottom:1px solid var(--bd)}
 #shopBar button{flex:1;border:0;border-radius:10px;padding:10px 8px;font-size:14px;font-weight:800;color:#fff}
 #shopToggle.open{background:var(--g)} #shopToggle.closed{background:var(--red)}
 #soldBtn{background:#6b7280}
@@ -207,6 +207,7 @@ main{max-width:980px;padding:18px}
   <div id="snd" style="cursor:pointer;font-weight:700">🔇 เสียงยังไม่เปิด — แตะตรงนี้ 1 ครั้งเพื่อเปิดเสียงแจ้งเตือน</div>
   <div id="shopBar">
     <button id="shopToggle" class="open">🟢 เปิดรับออเดอร์</button>
+    <button id="newOrderBtn" style="background:#7c3aed;flex:1 1 100%">➕ สร้างออเดอร์ (ลูกค้าออฟไลน์)</button>
     <button id="soldBtn">🍽 เมนูหมด</button>
     <button id="printBtn" style="background:#374151">🖨 เครื่องพิมพ์</button>
     <button id="pushBtn" style="background:#2563eb">🔔 เปิดแจ้งเตือน</button>
@@ -263,6 +264,7 @@ const MAP_RE = /📍?\s*https:\/\/maps\.google\.com\/\?q=-?\d+(?:\.\d+)?,-?\d+(?
 // ช่องทางที่ลูกค้าสั่งมา (บันทึกจากหน้าสั่งอาหาร ไว้ไล่สาเหตุเมื่อข้อความ LINE ไม่เข้า)
 function clientNote(o){
   const i = o.client_info; if(!i || typeof i !== "object") return "";
+  if(i.source === "bar") return `<div style="font-size:12px;color:#7c3aed">📝 ร้านสร้างออเดอร์ให้ (ลูกค้าออฟไลน์)</div>`;
   const parts = []; let warn = false;
   if(i.inClient === false){ parts.push("เปิดนอกแอป LINE"); warn = true; }
   else if(i.inClient === true){ parts.push(i.ctx === "utou" ? "จากแชทร้าน" : i.ctx === "external" ? "ลิงก์ภายนอก (ในแอป LINE)" : "ในแอป LINE" + (i.ctx ? " (" + i.ctx + ")" : "")); if(i.ctx === "external") warn = true; }
@@ -648,12 +650,41 @@ function startRealtime(){
 
 /* ---------- แก้ไขรายละเอียดออเดอร์ (หน้ารอสรุป) ---------- */
 let draft = null, menuCatalog = null, totalTouched = false;
+let optGroupDefs = {};
 async function loadCatalog(){
   if(menuCatalog) return;
-  const { data } = await sb.from("menu_items").select("name,price");
-  menuCatalog = (data || []).map(r=>({ name:r.name, price:Number(r.price) || 0 }));
+  const [m, g] = await Promise.all([
+    sb.from("menu_items").select("id,name,price,category,subcategory,category_order,subcategory_order,sort_order,option_groups"),
+    sb.from("option_groups").select("key,label,choices")
+  ]);
+  const rows = (m.data || []).slice().sort((a,b)=> (a.category_order||0)-(b.category_order||0) || (a.subcategory_order||0)-(b.subcategory_order||0) || (a.sort_order||0)-(b.sort_order||0));
+  menuCatalog = rows.map(r=>({ id:r.id, name:r.name, price:Number(r.price) || 0, cat:r.category || "", sub:r.subcategory || "",
+    groups:(Array.isArray(r.option_groups) ? r.option_groups : []).map(e=> typeof e === "string" ? { key:e, required:true } : { key:e.key, required:e.required !== false }) }));
+  optGroupDefs = {};
+  (g.data || []).forEach(r=>{ optGroupDefs[r.key] = { label:r.label, choices:Array.isArray(r.choices) ? r.choices : [] }; });
   $("menuNames").innerHTML = menuCatalog.map(m=> `<option value="${esc(m.name)}"></option>`).join("");
+  if(draft) renderEdit();
 }
+const extraOf = label => { const m = String(label || "").match(/\+(\d+)/); return m ? Number(m[1]) : 0; };
+const IGNORE_OPT = "นมสด"; // ค่าเริ่มต้นไม่ต้องแสดงในออเดอร์ (เหมือนหน้าสั่ง)
+function pickMenu(it, menuId){
+  const m = (menuCatalog || []).find(x=> x.id === menuId);
+  if(!m){ it.menuId = ""; it.gsel = {}; return; }
+  it.menuId = m.id; it.name = m.name; it.base = m.price; it.gsel = {}; it.opts = [];
+  m.groups.forEach(gr=>{
+    const def = optGroupDefs[gr.key]; if(!def || !def.choices.length) return;
+    if(gr.required){ it.gsel[gr.key] = def.choices[0]; if(def.choices[0] !== IGNORE_OPT) it.opts.push(def.choices[0]); }
+  });
+  repriceItem(it);
+}
+function setGroupChoice(it, key, choice){
+  const old = (it.gsel || {})[key];
+  if(old){ const k = it.opts.indexOf(old); if(k >= 0) it.opts.splice(k, 1); }
+  it.gsel = it.gsel || {};
+  if(choice){ it.gsel[key] = choice; if(choice !== IGNORE_OPT) it.opts.push(choice); } else delete it.gsel[key];
+  repriceItem(it);
+}
+function repriceItem(it){ it.unitPrice = (Number(it.base) || 0) + Object.values(it.gsel || {}).reduce((t,c)=> t + extraOf(c), 0); }
 function calcTotal(items){ return items.reduce((t,it)=> t + (Number(it.unitPrice)||0) * (Number(it.qty)||0), 0); }
 async function openEdit(id){
   const o = orders.get(id); if(!o) return;
@@ -663,10 +694,39 @@ async function openEdit(id){
     items:(Array.isArray(o.items) ? o.items : []).map(it=>({ name:it.name || "", qty:Number(it.qty) || 1, unitPrice:Number(it.unitPrice) || 0, opts:[...(it.opts || [])], note:it.note || "" }))
   };
   totalTouched = false;
+  $("editSave").textContent = "💾 บันทึกการแก้ไข";
   $("editTitle").textContent = "แก้ไขออเดอร์ #" + o.order_no;
   $("editModal").classList.add("show");
   renderEdit();
   loadCatalog();
+}
+function openCreate(){
+  draft = { isNew:true, id:newOrderId(), customer_name:"", order_type:"รับที่ร้าน", time_text:"ทันที", address:"", note:"", total:0, discount:0,
+            items:[{ name:"", qty:1, unitPrice:0, opts:[], note:"" }] };
+  totalTouched = false;
+  $("editTitle").textContent = "สร้างออเดอร์ใหม่ (ลูกค้าออฟไลน์)";
+  $("editSave").textContent = "✅ สร้างออเดอร์";
+  $("editModal").classList.add("show");
+  renderEdit();
+  loadCatalog();
+}
+function newOrderId(){
+  if(window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c=>{ const r = Math.random()*16|0; return (c==="x" ? r : (r&0x3|0x8)).toString(16); });
+}
+function pickOptionsHtml(sel){
+  const byGroup = {};
+  (menuCatalog || []).forEach(m=>{ const k = m.cat + (m.sub ? " › " + m.sub : ""); (byGroup[k] = byGroup[k] || []).push(m); });
+  return Object.keys(byGroup).map(k=> `<optgroup label="${esc(k)}">${byGroup[k].map(m=> `<option value="${esc(m.id)}" ${m.id===sel?"selected":""}>${esc(m.name)} — ฿${esc(m.price)}</option>`).join("")}</optgroup>`).join("");
+}
+function groupSelectsHtml(it){
+  const m = (menuCatalog || []).find(x=> x.id === it.menuId); if(!m) return "";
+  return m.groups.map(gr=>{
+    const def = optGroupDefs[gr.key]; if(!def || !def.choices.length) return "";
+    const cur = (it.gsel || {})[gr.key] || "";
+    return `<label>${esc(def.label)}${gr.required ? "" : " (ไม่บังคับ)"}</label>
+      <select class="iGrp" data-key="${esc(gr.key)}">${gr.required ? "" : `<option value="">— ไม่เลือก —</option>`}${def.choices.map(c=> `<option ${c===cur?"selected":""}>${esc(c)}</option>`).join("")}</select>`;
+  }).join("");
 }
 function renderEdit(){
   const d = draft;
@@ -677,7 +737,11 @@ function renderEdit(){
     <label>เบอร์โทร / หมายเหตุ</label><input id="eNote" value="${esc(d.note)}">
     <label style="margin-top:18px;font-size:15px;color:var(--tx)">รายการสินค้า</label>`;
   d.items.forEach((it, i)=>{
-    h += `<div class="eit" data-i="${i}"><div class="r">
+    h += `<div class="eit" data-i="${i}">
+      <label style="margin-top:0">เลือกจากเมนู</label>
+      <select class="iPick"><option value="">${menuCatalog ? "— เลือกเมนู (หรือพิมพ์ชื่อเองด้านล่าง) —" : "กำลังโหลดเมนู..."}</option>${menuCatalog ? pickOptionsHtml(it.menuId) : ""}</select>
+      ${groupSelectsHtml(it)}
+      <div class="r" style="margin-top:8px">
       <div><label style="margin-top:0">ชื่อสินค้า</label><input class="iName" list="menuNames" value="${esc(it.name)}"></div>
       <div class="q"><label style="margin-top:0">จำนวน</label><input class="iQty" type="number" inputmode="numeric" min="1" value="${esc(it.qty)}"></div>
       <div class="pz"><label style="margin-top:0">ราคา/ชิ้น</label><input class="iPrice" type="number" inputmode="decimal" min="0" value="${esc(it.unitPrice)}"></div></div>
@@ -704,6 +768,8 @@ function renderEdit(){
     box.querySelector("[data-addopt]").onclick = ()=>{ readEdit(); draft.items[i].opts.push(""); renderEdit(); };
     box.querySelector("[data-rmitem]").onclick = ()=>{ if(!confirm("ลบรายการนี้?")) return; readEdit(); draft.items.splice(i, 1); renderEdit(); };
     box.querySelectorAll("[data-rmopt]").forEach(b=> b.onclick = ()=>{ readEdit(); draft.items[i].opts.splice(Number(b.dataset.rmopt), 1); renderEdit(); });
+    box.querySelector(".iPick").onchange = e=>{ readEdit(); pickMenu(draft.items[i], e.target.value); renderEdit(); };
+    box.querySelectorAll(".iGrp").forEach(sel=> sel.onchange = ()=>{ readEdit(); setGroupChoice(draft.items[i], sel.dataset.key, sel.value); renderEdit(); });
     box.querySelector(".iName").onchange = e=>{   // เลือกชื่อจากเมนู: เติมราคาให้ถ้ายังเป็น 0
       const m = (menuCatalog || []).find(x=> x.name === e.target.value);
       const pz = box.querySelector(".iPrice");
@@ -723,7 +789,8 @@ function readEdit(){
   });
 }
 function closeEdit(){ $("editModal").classList.remove("show"); draft = null; }
-$("editClose").onclick = $("editCancel").onclick = ()=>{ if(!draft || confirm("ปิดโดยไม่บันทึกการแก้ไข?")) closeEdit(); };
+$("newOrderBtn").onclick = openCreate;
+$("editClose").onclick = $("editCancel").onclick = ()=>{ if(!draft || confirm(draft.isNew ? "ปิดโดยไม่สร้างออเดอร์?" : "ปิดโดยไม่บันทึกการแก้ไข?")) closeEdit(); };
 $("editSave").onclick = async ()=>{
   readEdit();
   const d = draft, items = d.items.map(it=>({ name:it.name.trim(), qty:Math.round(it.qty), unitPrice:it.unitPrice, opts:it.opts.map(x=>x.trim()).filter(Boolean), note:it.note.trim() }));
@@ -733,6 +800,16 @@ $("editSave").onclick = async ()=>{
   const patch = { customer_name:d.customer_name.trim() || "ลูกค้า", order_type:d.order_type, time_text:d.time_text.trim() || "ทันที",
                   address:d.address.trim(), note:d.note.trim(), items, total, discount, updated_at:new Date().toISOString() };
   $("editSave").disabled = true;
+  if(d.isNew){
+    const row = { id:d.id, status:"new", customer_name:patch.customer_name, order_type:patch.order_type, time_text:patch.time_text, address:patch.address,
+                  note:patch.note, items, total, discount, client_info:{ source:"bar" } };
+    const { data, error:insErr } = await sb.from("orders").insert(row).select().single();
+    $("editSave").disabled = false;
+    if(insErr){ alert("สร้างออเดอร์ไม่สำเร็จ: " + insErr.message); return; }
+    if(data) orders.set(data.id, data);
+    closeEdit(); curTab = "new"; render(); loadOrders(false); toast("สร้างออเดอร์ #" + ((data && data.order_no) || "") + " แล้ว ✓");
+    return;
+  }
   const { error } = await sb.from("orders").update(patch).eq("id", d.id);
   $("editSave").disabled = false;
   if(error){ alert("บันทึกไม่สำเร็จ: " + error.message); return; }
