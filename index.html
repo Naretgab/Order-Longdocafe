@@ -119,6 +119,7 @@
     flex-direction:column;
   }
   .item-grid{ grid-auto-flow:dense; }
+  .item.span-last{ grid-column:span 2; }
   .item.featured{ grid-column:span 2; flex-direction:row; border:2px solid var(--gold); box-shadow:0 10px 26px rgba(184,134,59,.28); }
   .item.featured.fx-right{ flex-direction:row-reverse; }
   .item.featured .item-photo{ background:linear-gradient(160deg,#fff8ea,var(--cream)); }
@@ -1430,6 +1431,12 @@ function renderMenu(){
       grid.appendChild(card);
     });
 
+    // มีการ์ดเชียร์ขายในกลุ่มนี้ + การ์ดปกติเหลือเลขคี่ → ขยายใบสุดท้ายเต็มแถว ไม่ให้มีช่องว่าง
+    // (grid-auto-flow:dense ช่วยดึงการ์ดถัดไปมาเติมช่องว่างก่อนการ์ดเชียร์ขายอยู่แล้ว)
+    if(grid.querySelector(".item.featured")){
+      const normals = grid.querySelectorAll(".item:not(.featured)");
+      if(normals.length % 2 === 1) normals[normals.length-1].classList.add("span-last");
+    }
     area.appendChild(grid);
   });
 }
